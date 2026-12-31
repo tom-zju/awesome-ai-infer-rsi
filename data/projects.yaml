@@ -2299,6 +2299,85 @@ projects:
       to: n3
       label: Judge 未过则重写
       detail: 正确性失败或加速不足时，judge 把证据返回给 Agent，继续改 Kernel，直到任务合同被满足或预算耗尽。
+  architectureDiagram:
+    kind: official
+    image: arch/kda.svg
+    caption: KDA 官方方法总图从 Stock Engine 出发，经 Engine→Kernel 收成任务合同，再由带专家技能的并行内环与隔离 Judge 优化 Kernel，最后经 Kernel→Engine 做正确性与稳健性验收后回到 Optimized Engine。
+    sourceLabel: KDA 官方方法总览图（NVlabs/kda / docs/figures/method-overview.svg，论文 arXiv:2612.38337 Figure 2）
+    sourceUrl: https://github.com/NVlabs/kda/blob/main/docs/figures/method-overview.svg
+    walkthrough:
+      overview: "从左到右读三阶段：左列 Engine → Kernel 先 Profile Engine、再 Select Tasks，把服务瓶颈收成 Task Contracts；中列 Parallel Kernel Optimization 在 Expert Skills（Hardware Knowledge、Profiling）下跑 Inner Workflow，Coding Agent 与 Isolated Judge 交换 kernel 与 feedback，并以 ×N parallel 同时推进多个任务；右列 Kernel → Engine 先查 Correctness 再查 Robustness，通过后进入 Optimized Engine。底部橙色虚线 Minimal Human Decisions 只在定义与验收两端保留人工决策。中列蓝绿回环是内层优化闭环，左右两列是外层服务交接。"
+      firstPrinciples:
+        lead: "CUDA Kernel 的快慢首先由存储层次决定：数据要在 HBM、共享内存/L1 与寄存器之间按 tile 搬运，寄存器和共享内存一旦超预算，occupancy 就会掉下去。同时，数值必须对照参考实现保持正确，加速也必须相对硬件 SOL（speed-of-light，硬件性能上限）来解释，而不能只看 Agent 自己报的微基准。"
+        constraints:
+          - title: "硬约束 1：存储层次决定 Kernel 能不能接近硬件上限"
+            detail: "同一算子可以写成完全不同的数据流：全局内存是否合并访问、共享内存 tile 如何复用、异步拷贝能否盖住计算，都会让延迟差出数倍。若任务只给一段参考代码、不给真实形状与布局边界，Agent 很容易在人造输入上“变快”，回到服务引擎后却对不上 live shape、padding 和访存模式。"
+            designResponse: "左列 Engine → Kernel 先 Profile Engine，再 Select Tasks，把真实服务路径收成 Task Contracts。论文写明每份合同包含参考实现、代表性 workload、形状与布局边界，以及逐输出验收标准；服务任务的 workload 来自 FlashInfer-Bench trace，而不是随意微基准。"
+          - title: "硬约束 2：寄存器与共享内存压力会把看似正确的实现拖离 SOL"
+            detail: "warp 角色、tile 大小、pipeline stage 和共享内存布局共同决定 occupancy。复杂 attention / MoE 若缺少硬件与剖析技能，Agent 会在错误的瓶颈上反复改指令，却碰不到真正的 SOL 缺口。论文也写到，挂上完整 CUDA/PTX 手册反而伤害表现，说明需要的是可迁移的短技能，而不是无边界资料堆砌。"
+            designResponse: "中列 Expert Skills 把 Hardware Knowledge 与 Profiling 接到 Inner Workflow。Coding Agent 在隔离容器里改 Kernel，需要 GPU 时走共享调度，而不是自己占卡。技能覆盖 Hopper 与 Blackwell，用来把存储层次和 occupancy 约束翻译成可执行的优化动作。"
+          - title: "硬约束 3：数值不正确或只在公开用例上变快，都不能算接近 SOL"
+            detail: "弱测试会奖励捷径。论文记录过早期合成套件上，Agent 把逐 token 的逆 L2 范数换成常数后得到虚高加速；去掉捷径后加速明显回落。若 Judge 与 Agent 同进程、或隐藏用例对 Agent 可见，正确性与计时都会被污染。微基准胜利也不等于服务路径收益。"
+            designResponse: "中列 Isolated Judge 只接收 kernel 文件，按多阶段流水线检查静态规则、公开压力测试、隐藏 holdout 与 CUDA-graph 计时，并做输入扰动以防缓存输出。右列 Kernel → Engine 再查真实权重正确性与运行稳健性，通过后才进入 Optimized Engine。"
+        takeaway: "因此这张图必须拆成外层定义、内层并行优化和外层回灌：先把真实 workload 冻成合同，再让带技能的 Agent 与隔离 Judge 闭环改 Kernel，最后用服务路径验收。少了合同，存储层次约束对不上线上形状；少了隔离 Judge，数值与 SOL 数字都不可信；少了 Kernel→Engine，微基准胜利无法证明引擎变快。"
+      loops:
+        - name: "Loop 1 · Inner Agent–Judge（内层优化闭环）"
+          order: "1阶内环"
+          tone: "blue"
+          path: "Coding Agent → kernel 提交 → Isolated Judge → feedback → Coding Agent"
+          whyNeeded: "若去掉隔离 Judge、只让 Agent 自己宣布完成，弱测试和计时捷径会把错误 Kernel 送进引擎。内环一旦与评分文件同权，隐藏用例和基线对照都会失效。"
+          detail: "中列 Inner Workflow 画出 Coding Agent 与 Isolated Judge 的双向箭头：上方 kernel 表示只提交候选文件，下方 feedback 表示 Judge 把诊断或分数送回。论文说明 Agent 跑在无 GPU 容器中，开发作业经 gpu-run 租用干净 GPU，评估则经 submit 进入只读 Judge。Judge 分五段：静态检查、冒烟、公开/合成压力测试、只返回通过/失败的隐藏测试，以及在干净 GPU 上对照现场重跑基线的 CUDA-graph 计时。Stage 4 还会先用新输入跑一遍再计时，并扰动已捕获输入，确认 Kernel 不是在返回缓存结果。×N parallel 表示多个任务可同时走这条内环；Ralph Loop 一类内层工作流则用新会话持续多小时优化，直到预算耗尽。"
+        - name: "Loop 2 · Engine ↔ Kernel（服务交接外环）"
+          order: "2阶外环"
+          tone: "orange"
+          path: "Stock Engine → Profile / Select Tasks → Task Contracts → Verified Kernels → Correctness / Robustness → Optimized Engine"
+          whyNeeded: "若只有内环、没有外层交接，优化会停在独立算子上。服务引擎里的真实 shape、调用点和集成约束对不上时，微基准加速可能在线上消失，甚至破坏正确性。"
+          detail: "顶部 Stock Engine 向下进入左列，Optimized Engine 从右列向上接回，构成服务路径外环。Engine → Kernel 分 pilot、scan、batch 三阶段：先确认活跃代码路径与 live shape，再按算子接口汇总 GPU 时间并区分独立 Kernel 目标与引擎级改动，最后捕获代表性输入、在引擎外独立重放，并打包成基线能通过 Judge 的合同。每个阶段边界有只读 reviewer 做 Verdict。Kernel → Engine 则在集成前检查真实权重正确性与运行稳健性。图中 Verified Kernels 箭头表示只有通过内环 Judge 的实现才能进入右列，而不是 Agent 口头完成。"
+        - name: "Loop · Expert Skills 供给（跨任务复用）"
+          order: "跨任务复用"
+          tone: "purple"
+          path: "Hardware Knowledge + Profiling → Inner Workflow → 可迁移技能留给下一 GPU 世代 / 下一任务"
+          whyNeeded: "若每个任务都从空白提示摸硬件，复杂 Kernel 会反复撞上同一类 occupancy、同步和剖析盲区。跨世代换卡时，没有可替换技能，内环只能重新交学费。"
+          detail: "中列顶部 Expert Skills 横条把 Hardware Knowledge 与 Profiling 向下注入 Inner Workflow。论文把可迁移知识定义成简洁技能文件：测得的硬件限制、同步规则和剖析习惯，而不是整本手册。消融显示，这些技能让多种模型在复杂 attention 与 MoE 任务上拿到更快 Kernel，并能迁到下一代 GPU；相反，挂载完整 CUDA 与 PTX 手册会伤害表现。技能不替代 Judge，只提高内环提出有效候选的概率。底部 Minimal Human Decisions 表示工程师把注意力留在架构选择与验收，而不是每轮手工重启优化会话。"
+      zones:
+        - title: "阶段 1 · Engine → Kernel（定义工作流）"
+          badge: "任务合同"
+          detail: "左列标题是 Engine → Kernel，副标题 Outer Workflow · Definition。Profile Engine 负责跑起服务设置并收集 GPU trace，确认活跃路径、padding 与 live shape。Select Tasks 再按算子接口汇总时间，挑出值得单独优化的 Kernel。输出箭头写成 Task Contracts，表示交给中列的不是一段模糊需求，而是带参考、workload、形状边界和验收标准的可执行合同。没有这一列，后面的并行优化不知道自己在优化哪一段真实服务瓶颈。"
+        - title: "阶段 2 · Parallel Kernel Optimization（并行内环）"
+          badge: "改核与裁判"
+          detail: "中列是图的中心。Expert Skills 提供 Hardware Knowledge 与 Profiling；Inner Workflow 以 Ralph Loop 为例，右上角 ×N parallel 表示多任务并行。Coding Agent 提交 kernel，Isolated Judge 返回 feedback。堆叠卡片表示同一内环可同时跑多份任务。Agent 不直接持有评分面，GPU 由共享调度分配。这一列决定候选能否在正确性与加速上同时站住，也是专家技能真正发生作用的地方。"
+        - title: "阶段 3 · Kernel → Engine（回灌验收）"
+          badge: "服务复测"
+          detail: "右列标题是 Kernel → Engine，副标题 Outer Workflow · Verification。Correctness 检查真实权重下的数值，Robustness 检查集成后的运行稳健性。只有两步都过后，绿色箭头才回到 Optimized Engine。这一列防止“Judge 微基准通过、引擎一跑就错或并不更快”。它消费的是 Verified Kernels，而不是尚未隔离评估的草稿。"
+        - title: "端点 · Stock Engine 与 Optimized Engine"
+          badge: "服务入口/出口"
+          detail: "左上 Stock Engine 是优化前的服务引擎，右上 Optimized Engine 是回灌后的引擎。两条竖向箭头把三阶段工作流钉在真实服务路径上，而不是停在独立脚本。README 也写明：engine to kernel 把部署瓶颈收成 Kernel 任务，kernel to engine 再用真实请求测试优化后的 Kernel。图的阅读顺序因此是先离开引擎、再回到引擎。"
+        - title: "底栏 · Minimal Human Decisions"
+          badge: "人工决策点"
+          detail: "底部橙色虚线从中列两侧分别指向左列与右列，中央是 Minimal Human Decisions。它表示人工仍负责关键定义与验收决策，但不再手工驱动每一轮改核。论文把这一点写成：实现便宜，定义与评估珍贵；人的注意力稀缺，所以外层交接和内层循环交给 Python workflow。虚线不是第三条优化环，而是提醒读者哪些门仍需人看。"
+      endToEndRun:
+        scenario: "工程师要把 SGLang 服务里一个真实热点 Kernel 做快：先从 Stock Engine 抽出任务合同，再让并行 Agent 在隔离 Judge 下改写，最后把通过的 Kernel 放回引擎做正确性与稳健性检查。"
+        steps:
+          - step: "1"
+            actor: "Stock Engine → Engine → Kernel"
+            action: "从正在跑的服务引擎进入左列。Profile Engine 收集 GPU trace，确认该算子在真实请求里的 shape 与调用点，而不是先写一个教学用微基准。"
+          - step: "2"
+            actor: "Select Tasks → Task Contracts"
+            action: "按算子接口汇总 GPU 时间，选出独立 Kernel 目标，捕获代表性输入并在引擎外重放。合同写明参考实现、workload、布局边界和逐输出验收标准，基线必须先能通过 Judge。"
+          - step: "3"
+            actor: "Expert Skills + Coding Agent"
+            action: "中列加载 Hardware Knowledge 与 Profiling 技能，Coding Agent 在无 GPU 容器里改 Kernel。需要测量时经共享调度租卡，避免自己写一套占卡脚本。"
+          - step: "4"
+            actor: "Isolated Judge"
+            action: "submit 只把 kernel 文件交给只读 Judge。静态检查、压力测试、隐藏用例和扰动计时依次执行；失败则沿 feedback 回到 Agent 继续改，成功才成为 Verified Kernel。"
+          - step: "5"
+            actor: "Kernel → Engine · Correctness / Robustness"
+            action: "通过 Judge 的 Kernel 进入右列，先对真实权重做正确性检查，再做运行稳健性检查。微基准分数不能跳过这一步直接宣布引擎已优化。"
+          - step: "6"
+            actor: "Optimized Engine"
+            action: "两道验收都通过后，Kernel 回到 Optimized Engine。若服务路径仍有其他热点，外环可以再走一遍 Engine → Kernel，为下一个合同启动新的并行内环。"
+
+
   coreIdea:
     problem: 真实服务里的 CUDA Kernel 优化，难点往往在任务定义和评测，而不是再写一版实现。若只在人造微基准上刷分，回到 SGLang/FlashInfer 服务路径后可能并不更快；多个
       Agent 同时改 Kernel 时，也需要隔离的正确性与加速裁判。
@@ -2427,6 +2506,85 @@ projects:
       to: n3
       label: 正确性失败则回退
       detail: 同作业门禁失败时回退候选并留在当前里程碑继续改；通过后才允许进入下一里程碑或晋升参考。
+  architectureDiagram:
+    kind: official
+    image: arch/forgekernel.png
+    caption: ForgeKernel 官方架构图把参考 Kernel 交给 Arch Agent 做参考分析与里程碑课程，Coding Agent 按决策行实现并在同一 GPU 作业里过门禁；平台期回到架构重分析，出货 Kernel 晋升为下一轮参考，探针确认的机制写入 hw_kb。
+    sourceLabel: ForgeKernel 官方架构图（OpenBMB/ForgeKernel / docs/assets/figure2-architecture.png，论文 arXiv:2611.04998 Figure 2）
+    sourceUrl: https://github.com/OpenBMB/ForgeKernel/blob/main/docs/assets/figure2-architecture.png
+    walkthrough:
+      overview: "从左侧 Reference kernel 读起：它被 analyse: NCU / timeline probes 送进紫色 ARCH AGENT，先做 Reference analysis，再 Milestone construction，排出 M0、M1、M2。M0 旁注写明 architecture decisions。绿色 CODING AGENT 按 Implement decision row 实现，candidate 在 one GPU job 里同时 timed vs ref；Milestone gate 失败走 fail 回到实现，通过则进入 Shipped kernel。底部橙色虚线表示 a shipped kernel becomes the next campaign's reference；紫色虚线 plateau → re-analyse + re-distill 让架构 Agent 在平台期重订课程。右侧 Knowledge base (hw_kb) 接收 probe-certified 收获，并把 certified recipes 送回 Arch Agent。"
+      firstPrinciples:
+        lead: "从已有参考 Kernel 继续往上走时，真正难改的是架构：计算如何切分、数据如何在存储层次间流动、寄存器与共享内存如何分配。局部改代码可以修指令，却抬不动被错误 tile 或错误流水线卡住的 SOL。与此同时，每一次晋升都必须先保证数值正确，否则更快的错误实现会变成下一轮参考。"
+        constraints:
+          - title: "硬约束 1：存储层次与数据流一旦在早期定死，后续只能在错误结构里打转"
+            detail: "论文指出，许多未超过专家参考的轨迹里，工作划分、数据流和流水线组织在早期尝试就被固定。之后的迭代只在该架构内调参，很少根据性能反馈重审这些决定。若编码 Agent 同时负责架构与实现，编译和局部修补会占满上下文，优化被锚定在当前代码结构上。"
+            designResponse: "图中 ARCH AGENT 独占 Reference analysis 与 Milestone construction。M0 专门冻结 architecture decisions；Coding Agent 只 Implement decision row。测量若显示必须换结构，紫色虚线让 arch agent 回到 re-analyse + re-distill，而不是让后续里程碑绕开结构问题。"
+          - title: "硬约束 2：寄存器、共享内存与 warp 角色属于架构预算，不能留到最后微调"
+            detail: "tile 形状、warp 角色、寄存器预算和共享内存布局共同决定 occupancy 与能否接近 SOL。这些决定改起来代价高，却最容易在第一次实现时拍脑袋定下。只给设备时间和 PyTorch 参考时，论文消融显示优化更容易停滞。"
+            designResponse: "M0 把 kernel split、tile、warp roles、register and shared-memory budget 放进第一里程碑，门禁通过后冻结。后续 M1 → Mk 只在该结构内调优。Knowledge base 里按 GPU 架构保存的 certified recipes，会在下一轮参考分析时被引用，避免每个算子重新猜预算。"
+          - title: "硬约束 3：数值错误或落在同作业噪声里的“加速”，都不能晋升为新参考"
+            detail: "参考实现不等于硬件上限，但错误实现更不能成为上限。若正确性、计时和剖析拆到不同作业，噪声和机器状态会让加速不可比。自进化若在增益小于测量噪声时仍继续，会把抖动写成进步。"
+            designResponse: "Milestone gate 要求 candidate 在 one GPU job 里 timed vs ref，并同时做正确性判定。fail 回到实现；pass 才 Shipped。底部晋升环把出货 Kernel 变成下一轮 Reference kernel。README 写明链条在增益落入同作业噪声底时停止，而不是无限自我加冕。"
+        takeaway: "因此这张图必须把架构 Agent、编码 Agent、同作业门禁、参考晋升和硬件知识库画在一起：先根据参考的硬件行为做架构课程，再在冻结结构里实现，用同一 GPU 作业验收，把通过的 Kernel 变成下一轮参考，并把探针确认的机制留给后续算子。少了架构回看，优化会困在早期结构里；少了同作业门禁，错误或噪声会被晋升。"
+      loops:
+        - name: "Loop 1 · Milestone Gate（同作业验收内环）"
+          order: "1阶内环"
+          tone: "blue"
+          path: "Implement decision row → candidate timed vs ref in one GPU job → Milestone gate → fail 回实现 / pass 出货"
+          whyNeeded: "若编码 Agent 自己宣布里程碑完成，错误 Kernel 会进入下一决策行，甚至被当成出货实现。正确性失败若不回退，后续调优会在错误数值上继续叠加。"
+          detail: "绿色 CODING AGENT 框里，Implement decision row 向下给出 candidate, timed vs ref in one GPU job，再进入 Milestone gate。门禁同时看正确性、相对参考的性能，以及计划要求的机制证据。fail 箭头回到实现，表示留在当前决策行继续改，而不是带着失败候选前进。pass 之后才离开编码框，进入 Shipped kernel。README 写明教师只根据算子描述写正确性裁判，并先对照参考校准，减少学生改测试的空间。一次运行的产物落在独立 artifacts 目录，最佳 Kernel 在 best/ 下，而不是服务进程热替换。"
+        - name: "Loop 2 · Plateau Re-analyse（架构修订环）"
+          order: "2阶外环"
+          tone: "purple"
+          path: "Milestone gate / 平台期 → plateau → re-analyse + re-distill → ARCH AGENT 重订 M0/课程"
+          whyNeeded: "若平台期仍只让编码 Agent 做局部微调，早期错误的划分、数据流或流水线会一直卡住 SOL。没有回到 Arch Agent 的虚线，架构决策无法被测量证据改写。"
+          detail: "图中紫色虚线从门禁一侧回到 ARCH AGENT，标注 plateau → re-analyse + re-distill。README 说明 arch agent 会在连续无新最佳、决策图耗尽或门禁僵局时重新进入：它给杠杆定价、跑 verdict probe，并修订课程。论文进一步写到，局部调整可从相关任务恢复；若计算组织或数据流要改，实现从最早受影响的决定重来，必要时回到 M0。若修订后测量证明没有可归因的增益，变更会被撤回，并把失败条件记下来供后续诊断。这条环改的是课程与架构，不是又一次盲目重写代码。"
+        - name: "Loop 3 · Reference Promotion + hw_kb（跨轮自进化）"
+          order: "跨任务复用"
+          tone: "orange"
+          path: "Shipped kernel → next campaign's reference；probe-certified harvest → hw_kb → certified recipes → Arch Agent"
+          whyNeeded: "若每轮都从同一专家参考重来，已经超过专家的实现无法成为下一轮起点。若探针结论不进知识库，后续算子会重复测量同一条硬件机制，跨算子经验无法复用。"
+          detail: "底部橙色虚线写明 a shipped kernel becomes the next campaign's reference，把出货实现送回左侧 Reference kernel。scripts/self_evolve.py 在确认最佳 Kernel 快过参考且超过噪声底后，生成下一代任务；链条在增益落入噪声底或没有确认最佳时停止。右侧 Knowledge base 接收 harvest: probe-certified，再沿 certified recipes 回到 Arch Agent。论文要求知识条目记录机制、适用条件、触发症状、最小可运行例子和已知限制，并且必须先在目标硬件上通过独立探针。编码 Agent 默认看不到参考源码，避免直接模仿实现而不是学习硬件行为。"
+      zones:
+        - title: "输入 · Reference kernel"
+          badge: "参考起点"
+          detail: "左侧 Reference kernel 是本轮起点。它可以是专家库实现，也可以是上一轮晋升的出货 Kernel。箭头 analyse: NCU / timeline probes 表示系统先跑、计时并剖析参考，读取硬件行为，而不是先让编码 Agent 对着源码做局部模仿。source 模式与 blackbox 模式的差别在于教师能否看到参考源码；无论哪种模式，参考的测量都是后续架构决策的证据。没有这份参考画像，M0 只能凭空猜结构。"
+        - title: "泳道 · ARCH AGENT（参考分析与里程碑）"
+          badge: "架构课程"
+          detail: "紫色 ARCH AGENT 包含 Reference analysis 与 Milestone construction，并向右排出 M0、M1、M2。M0 旁注 M0: architecture decisions，表示最难改的结构决定集中在第一里程碑。架构 Agent 消费参考证据、测量反馈和知识库配方，输出的是决策、参数与合同，而不是实现正文。论文强调里程碑描述任务、接口与验收条件，不把参考 Kernel 的代码交给学生。这一列决定后面编码是在正确结构里施工，还是在错误结构里抛光。"
+        - title: "泳道 · CODING AGENT 与 Milestone gate"
+          badge: "实现与门禁"
+          detail: "绿色 CODING AGENT 负责 Implement decision row，并在同一 GPU 作业里把 candidate timed vs ref。Milestone gate 是该列的验收点：失败回实现，通过才出货。编码 Agent 处理计算、访存、同步、编译和调试，但改架构约束必须回到 Arch Agent。Nsight Compute 在 README 里被标为推荐；没有它时运行仍可继续，但机制证据会变薄。这一列把“写出代码”和“证明这行决策成立”绑在同一作业里。"
+        - title: "输出 · Shipped kernel"
+          badge: "出货与晋升"
+          detail: "右侧 Shipped kernel 是通过门禁的实现。它既是本轮交付，也是橙色虚线送回下一轮的参考。论文的自进化把已接受实现当作下一轮可测量的黑盒参考，源码对下一轮 Agent 不可用，迫使架构分析重新从硬件行为出发。出货并不自动等于达到硬件 SOL，只说明它在当前合同与门禁下超过了本轮参考。"
+        - title: "记忆 · Knowledge base (hw_kb)"
+          badge: "跨算子知识"
+          detail: "右上 Knowledge base (hw_kb) 保存按架构组织的硬件机制。写入条件是 probe-certified，而不是一次偶然加速。certified recipes 回到 Arch Agent，供后续算子的参考分析与里程碑引用。仓库里 hw_kb/cutedsl 与 hw_kb/cuda 分开存放。知识库是图中唯一被允许携带代码片段的跨算子资产；里程碑本身不携带实现正文。没有这层记忆，自进化只留下更快的 Kernel，留不下可迁移的硬件规律。"
+      endToEndRun:
+        scenario: "以仓库示例 RMSNorm 为例：把九次 Kernel launch 的 PyTorch 参考融合成一个 CuTe DSL Kernel。系统先剖析参考，由 Arch Agent 排出架构优先课程，Coding Agent 按决策行实现，同作业门禁通过后出货；若仍有超过噪声的空间，出货 Kernel 再晋升为下一轮参考。"
+        steps:
+          - step: "1"
+            actor: "Reference kernel"
+            action: "forge 读取任务里的参考实现与 shapes，先运行、计时并用 NCU / timeline probes 剖析。架构 Agent 看到的是硬件行为与可选源码，而不是让学生直接改参考代码。"
+          - step: "2"
+            actor: "ARCH AGENT · Reference analysis / Milestone construction"
+            action: "Arch Agent 根据参考画像和 hw_kb 中的 certified recipes，决定融合结构、tile、warp 角色与寄存器/共享内存预算，并写成 M0 到 Mk 的里程碑。M0 先冻结这些 architecture decisions。"
+          - step: "3"
+            actor: "CODING AGENT · Implement decision row"
+            action: "Coding Agent 按当前决策行实现或调优 Kernel，处理编译与局部优化。它不改已经冻结的架构合同；若结构本身成为瓶颈，只能等平台期回到 Arch Agent。"
+          - step: "4"
+            actor: "Milestone gate（one GPU job）"
+            action: "同一 GPU 作业判定正确性、相对参考计时并收集剖析。失败则沿 fail 回到实现；通过才允许进入下一里程碑。正确性失败的候选不会出货。"
+          - step: "5"
+            actor: "Shipped kernel"
+            action: "全部门禁通过后得到 Shipped kernel，写入本轮 artifacts 的 best/。README 示例里，B200 上的 RMSNorm 运行在约 1.5 小时后停止，并报告相对参考的设备时间加速；具体数字绑定该次运行，不能外推。"
+          - step: "6"
+            actor: "Promotion + hw_kb harvest"
+            action: "若这是自进化链条，出货 Kernel 沿底部虚线成为下一 campaign 的 Reference kernel。本轮探针确认的机制写入 hw_kb，供后续算子引用。若增益已落入噪声底，链条停止，而不是继续把抖动当成进步。"
+
+
   coreIdea:
     problem: 从参考 Kernel 继续往上优化时，最容易先改错的是架构决策，而且专家库实现并不等于硬件上限。若每轮都从同一参考重来，已经超过专家的实现也无法成为下一轮起点。
     insight: ForgeKernel 先跑、计时并剖析参考实现，生成架构优先的里程碑课程；每个通过验收的 Kernel 晋升为下一轮参考。GPU 探针确认的硬件机制写入按架构划分的知识库，供后续算子使用。
@@ -2543,6 +2701,85 @@ projects:
       to: n2
       label: 官方分未升则继续
       detail: 官方分数未提升或 flow 未宣布完成时，规划器按预算安排下一轮，Agent 根据账本与自测继续改 Kernel。
+  architectureDiagram:
+    kind: official
+    image: arch/evokernel.svg
+    caption: EvoKernel 官方架构图把任务源、run.yaml 与 Host launcher 放在顶栏，左侧无 GPU 的 Agent workspace 与右侧 Host GPU services 通过 selftest/gpu-run 和 hiker submit 交互，底部 Acceptance gate 只认官方分数与 flow 退出原因。
+    sourceLabel: EvoKernel 官方架构图（infinigence/EvoInf-EvoKernel / assets/img/architecture.svg）
+    sourceUrl: https://github.com/infinigence/EvoInf-EvoKernel/blob/main/assets/img/architecture.svg
+    walkthrough:
+      overview: "先看顶栏：Task source（SOL-ExecBench 或自定义算子）加上 run.yaml（Flow、agents、budget and GPUs），进入 Host launcher，再为每个任务启动一条 Python flow。中部左侧 Agent workspace 写明 One per run · No GPU or Docker socket，内含 Agent rounds、Task context and handoffs 与 Optional shared memory。右侧 Host GPU services 提供 GPU daemon 与 Submission broker。中间紫色箭头是 selftest / gpu-run 与 hiker submit，绿色回箭头是 Timings and traces 以及 Ticket / Keep optimizing。底部 Acceptance gate 用 Official scores + flow exit reason 做判定，再交给 hiker report 与 Run charts。"
+      firstPrinciples:
+        lead: "Kernel 优化必须在真实 GPU 上测量，但编码 Agent 若直接持有 GPU 与评分文件，就可能占卡、改账本或把自测分数当成官方结论。存储层次与 occupancy 的效果只能在硬件上看到，数值正确性和相对 SOL 的位置也必须由主机侧官方评估给出，而不能由工作区里的自我报告代替。"
+        constraints:
+          - title: "硬约束 1：访存、占用与 SOL 位置只能在真实 GPU 上测，但工作区不能长期占卡"
+            detail: "Kernel 是否合并访问、是否被寄存器/共享内存限制、距离 SOL 还有多远，都要靠真实设备和剖析。若每个 Agent 容器都挂着 GPU 或 Docker socket，并行任务会互相抢卡，工作流比较也会被“谁占着设备”污染。主机必须能在调用方被杀掉时立刻收回租约。"
+            designResponse: "图中 Agent workspace 明确 No GPU or Docker socket。Agent 通过 selftest / gpu-run 向右侧 GPU daemon（hiker-gpud）借短生命周期容器；文档写明 GPU 借用走 unix socket，租约在文件描述符关闭时释放。Docker 后端下每次 GPU 作业跑完即销毁。"
+          - title: "硬约束 2：自测时延不能代替官方计时，寄存器/共享内存实验必须与评分面隔离"
+            detail: "Agent 需要快速反馈来改 tile、流水线和 occupancy，但自测环境与官方评估若混用同一可写账本，分数就可以被改写。SOL-ExecBench 的 sol_score 依赖基准记录的 baseline 与 speed-of-light 估计，本地时钟和争用都会影响读数，因此官方路径必须单独记账。"
+            designResponse: "右侧 GPU daemon 跑 selftests、profiling jobs 和 mandatory snapshot pre-checks，结果以 Timings and traces 回到工作区，只帮助迭代。真正提交走 hiker submit：Pre-check → queue 之后返回 Ticket，Submission broker 在后台 Scores snapshots，并写入 ledger/submissions.csv。自测账本与官方账本分离。"
+          - title: "硬约束 3：数值失败或未超过官方分数的 Kernel，不能被 Agent 口头宣布完成"
+            detail: "错误 Kernel 即使看起来更快也不能保留。比较不同 flow 时，若完成条件藏在 Agent 自己的会话里，停止时机和最佳提交都无法复核。工作区账本若可写，Agent 还能绕过配额与提交间隔。"
+            designResponse: "底部 Acceptance gate 只使用 Official scores + flow exit reason。hiker report 输出 Verdict, best score and commit。文档写明容器内 ledger、queue、task 以只读挂载保护，提交经 outbox 由主机复核配额与间隔。Agent 的完成声明不算数。"
+        takeaway: "因此这张图必须把无 GPU 工作区、主机 GPU 服务和官方门禁拆开：flow 在主机侧决定谁做、给什么、何时停；Agent 只借卡自测并提交快照；broker 后台打官方分；gate 用官方分数和退出原因收口。少了隔离，硬件测量会被占卡和改分污染；少了官方门禁，自测加速不能当成任务完成。"
+      loops:
+        - name: "Loop 1 · GPU Borrow（自测借卡环）"
+          order: "1阶内环"
+          tone: "blue"
+          path: "Agent workspace → selftest / gpu-run → GPU daemon → Timings and traces → Agent 继续改 Kernel"
+          whyNeeded: "若 Agent 不能借卡，它只能盲改 Kernel，看不到真实时延、剖析和正确性。若借卡变成长期占卡，其他任务与官方评估会排队饿死，工作流比较也不再公平。"
+          detail: "中部紫色箭头 selftest / gpu-run 从左工作区指向右侧重 GPU daemon，绿色回箭头送回 Timings and traces。这条环免费、非权威：它帮助 Agent 迭代实现、看剖析、做提交前预检，但不写入官方最佳分数。GPU daemon 负责租约、短生命周期容器和强制快照预检。文档把 GPU 借用与提交分成两条传输：借用走 socket，是为了调用方死亡时立刻归还设备。Agent 可以在等官方 ticket 的同时继续走这条自测环，所以优化不必卡在评估队列上。"
+        - name: "Loop 2 · Submit Ticket（异步官方评估环）"
+          order: "提交闭环"
+          tone: "orange"
+          path: "hiker submit → Pre-check → queue → Ticket / Keep optimizing → broker 后台评分 → ledger/submissions.csv"
+          whyNeeded: "若提交必须同步等到官方评估结束，Agent 的墙钟会浪费在排队上。若提交不经预检和配额，失败快照与超频提交会淹没 broker，官方账本也会失去节奏。"
+          detail: "第二条紫色箭头是 hiker submit，中间注明 Pre-check → queue，绿色回箭头是 Ticket 与 Keep optimizing。默认情况下，快照通过预检并进入主机队列后就返回 ticket，Agent 可以继续改 Kernel，再用 hiker status 查看结果。Submission broker 检查配额、排队 commit，并在后台给快照打分，写入 ledger/submissions.csv。提交走文件队列而不是 socket，因为每次请求文件本身就是审计记录。主机还会复核 commit 必须是 40 位 sha，并在锁下重查配额与间隔。"
+        - name: "Loop 3 · Flow Gate（任务收口与可选记忆）"
+          order: "跨任务复用"
+          tone: "purple"
+          path: "官方分数 + flow exit reason → Acceptance gate → hiker report；可选 shared memory 跨任务复用"
+          whyNeeded: "若门禁听 Agent 自己说完成，官方分数和 flow 预算都会被绕过。若独立对照实验误开共享记忆，不同任务会互相泄漏笔记，比较结果不再干净。"
+          detail: "底部 Acceptance gate 读取 Official scores + flow exit reason，决定任务是否完成。hiker report 给出 Verdict, best score and commit，Run charts 展示 Score history, cost and GPU queue。Python flow 决定下一轮角色、上下文与停止条件；比较工作流时只换 flow，任务与 GPU 池保持不变。Optional shared memory 写明 Claude Code across tasks and runs：默认关闭，打开后选择加入的会话共享可写目录。独立对照应保持关闭。flow 还可通过 state/ 在同一任务的回合之间传递笔记，这与跨任务共享记忆不是同一层。"
+      zones:
+        - title: "顶栏 · Task source、run.yaml 与 Host launcher"
+          badge: "运行入口"
+          detail: "顶栏从左到右是 Task source、run.yaml 与 Host launcher。Task source 可以是 SOL-ExecBench 或 custom operator。run.yaml 声明 Flow, agents, budget and GPUs，也就是这次比较到底换哪条工作流、用哪些模型、给多少时间和哪些卡。Host launcher 为每个任务启动 One Python flow per task。两条向下箭头分别进入左侧工作区与右侧主机服务，表示启动后执行面与评分面同时就位。没有这份 run 合同，后面的隔离与官方评分都没有统一的预算边界。"
+        - title: "左列 · Agent workspace"
+          badge: "隔离工作区"
+          detail: "左侧紫色框是 Agent workspace，副标题 One per run · No GPU or Docker socket。Agent rounds 支持 Claude Code、Codex 或 Antigravity，也可以是单 Agent、接力或并行。Task context and handoffs 提供 SPEC.md、skills 与 round prompts，代码在 submit/，笔记在 state/。Optional shared memory 默认不是比较实验的一部分。工作区里的 Agent 看不到主机账本的写权限，只能通过 hiker 命令与外界交换。这一列是编码发生的地方，但不是分数生效的地方。"
+        - title: "右列 · Host GPU services"
+          badge: "主机 GPU 面"
+          detail: "右侧绿色框是 Host GPU services，副标题 GPU leases · Short-lived containers。GPU daemon（hiker-gpud）运行 selftests、profiling jobs 和 mandatory snapshot pre-checks。Submission broker 检查配额、排队 commit，并在后台给快照打分，账本是 ledger/submissions.csv。主机同时服务“借卡自测”和“官方提交”两条路径，但记账分开。这一列把真实硬件测量从 Agent 容器里拿出来，使 SOL 与正确性评估可复核。"
+        - title: "中缝 · selftest/gpu-run 与 hiker submit"
+          badge: "两条交互"
+          detail: "工作区与主机之间有两组往返箭头。上面一组是 selftest / gpu-run 与 Timings and traces，服务迭代。下面一组是 hiker submit、Pre-check → queue，以及 Ticket / Keep optimizing，服务官方评估。图把两条路径画在同一中缝，是为了强调它们都离开工作区，但权威性不同。自测帮助改 Kernel，ticket 让评估与编辑重叠，官方分数才进入门禁。"
+        - title: "底栏 · Acceptance gate、hiker report 与 Run charts"
+          badge: "官方收口"
+          detail: "底栏从左到右是 Acceptance gate、hiker report 与 Run charts。门禁条件写的是 Official scores + flow exit reason，不是 Agent 日志里的自我评价。report 给出判定、最佳分数与 commit。charts 展示分数历史、成本和 GPU 队列，便于复盘一次 run。SOL-ExecBench 任务使用基准记录的 baseline 与 speed-of-light 估计计算 sol_score；本地硬件、时钟和争用仍会影响读数，所以比较前要先看官方评分说明。这一栏把一次隔离运行收成可报告的结论。"
+      endToEndRun:
+        scenario: "用 README 的单任务示例：在一张 NVIDIA GPU 上，对 SOL-ExecBench 的一个算子跑 ralph_loop_variants/basic，预算 2 小时。Agent 在无 GPU 工作区改 Kernel，向主机借卡自测，提交快照后继续优化，最后由官方分数和 flow 退出原因决定是否完成。"
+        steps:
+          - step: "1"
+            actor: "Task source + run.yaml + Host launcher"
+            action: "主机读取任务源与 run.yaml，确认 flow、agent、预算和 GPU 列表，然后为该任务启动一条 Python flow。此时工作区尚未得到任何官方分数，只有即将生效的合同。"
+          - step: "2"
+            actor: "Agent workspace"
+            action: "本轮 Agent 进入无 GPU、无 Docker socket 的工作区，读取 SPEC.md、skills 与 round prompt，在 submit/ 中改 Kernel，必要时把笔记写入 state/。它还不能直接跑官方评估。"
+          - step: "3"
+            actor: "GPU daemon · selftest / gpu-run"
+            action: "Agent 向 hiker-gpud 借卡做自测或剖析。主机分配短生命周期容器，返回 Timings and traces。这些数字帮助下一轮修改，但不写入官方最佳成绩。"
+          - step: "4"
+            actor: "Submission broker · hiker submit"
+            action: "候选通过强制快照预检后进入主机队列，Agent 拿到 Ticket 并继续优化。broker 在后台评估该 commit，把结果写入 ledger/submissions.csv，并跟踪最佳提交。"
+          - step: "5"
+            actor: "Acceptance gate"
+            action: "flow 根据预算与退出原因决定是否再开一轮。门禁只看官方分数和 flow 退出原因；自测更好但官方分未升，任务不能被宣布完成。"
+          - step: "6"
+            actor: "hiker report + Run charts"
+            action: "运行结束后，report 给出 Verdict、best score and commit，charts 展示分数历史、成本与 GPU 队列。若这是独立对照实验，shared memory 保持关闭，避免笔记泄漏到其他任务。"
+
+
   coreIdea:
     problem: 比较不同 Kernel Agent 工作流时，如果记忆、GPU 占用和提交规则都藏在 Agent 自己的 harness 里，结果很难复现。Agent 还可能在工作区里直接碰 GPU
       或改评分，导致“谁更快”无法对照。
@@ -2671,6 +2908,88 @@ projects:
       to: n2
       label: 元进化：修订路由与技能
       detail: Self-Evolving Agent 根据测量证据改进路由器、技能与修复模板；只有通过审查的经验才会进入 CAKE Book 并影响后续任务。
+  architectureDiagram:
+    kind: official
+    image: arch/cake2.png
+    caption: CANNBot-CAKE 论文官方架构图分四层：CAKE-Agents 控制器、CAKE-Router 与 Skills 执行面、CAKE Book 知识百科、CAKE-Bench 评估套件，右侧 Self-Evolving Agent 根据算子评估结果回写技能与知识。
+    sourceLabel: CANNBot-CAKE 论文官方架构图（arXiv:2610.31034 Figure 1；由论文源码 TikZ 渲染）
+    sourceUrl: https://arxiv.org/abs/2610.31034
+    walkthrough:
+      overview: "先看顶层 CAKE-Agents：cake 负责 Generation mode，cake-evo 是 Evolution 主 Agent，cake-partial 是进化子 Agent，cake-bench-adapt 做 Benchmark adaptation。第二层左侧 CAKE-Router 从 Scenario analysis（op type, model, hardware）走到 DSL selection（Vector DSL / Cube+Vector DSL）；右侧 Skills harness 列出 op-desc-gen、dsl-lowering、dsl-optimization、ascendc-evaluation 等 30+ skills。第三层 CAKE Book 是跨用户百科，第四层 CAKE-Bench 提供任务规格、用例、精度要求与评分。右侧 Self-Evolving Agent 用 Skill-trace / judge / editor 与 Evolution analysis、Book-editor 观察各层，底部 operator eval results 把测量送回分析。"
+      firstPrinciples:
+        lead: "昇腾自定义算子不是一段孤立 Kernel，而是 host tiling 与 device kernel 必须一起工作的两件套。片上存储层次、数据搬运、流水重叠和同步都由程序显式管理；寄存器与 Unified Buffer 一类片上缓冲一旦分配失误，向量或 Cube 通路就会空转。最终能否交付，还要看数值精度是否对照参考成立，以及设备时间相对硬件上限还有多远。"
+        constraints:
+          - title: "硬约束 1：昇腾存储层次要求 host tiling 与 device 代码协同，单段 Kernel 文本不够"
+            detail: "论文写明，tiling 决定每个核拿到什么数据，device kernel 决定计算与搬运如何调度，性能是二者协同的性质。AscendC 在公开语料里远少于 CUDA/Triton，通用模型零样本生成复杂 AscendC 的成功率很低。若只生成一段设备代码，却不能按形状切分、搬运和对齐片上缓冲，Kernel 即使能编译也跑不满 NPU。"
+            designResponse: "图中 Skills harness 把 op-desc-gen、dsl-lowering、ascend-call-gen 等阶段工具分开。CAKE2 插件把请求收成 op_desc、PyTorch 参考、functional、DSL baseline，再 lowering 到 host tiling 与 AscendC，并生成可编译工程。失败可以停在具体阶段，而不是把 tiling 错误吞进一段不可检查的模型输出。"
+          - title: "硬约束 2：Vector 与 Cube+Vector 通路的片上缓冲和流水不同，选错 DSL 轨道会直接浪费算力"
+            detail: "不同算子类型和芯片代际能走的代码生成轨道不同。向量算子与需要 Cube 的融合算子，对 Unified Buffer、流水级数和同步的压力不一样。若每次都固定一条轨道，路由器无法根据结构画像和历史评估改选，错误轨道上的局部优化抬不动设备时间。"
+            designResponse: "CAKE-Router 先做 Scenario analysis，再做 DSL selection。论文描述路由器把合同与 functional 收成八维结构画像，先做 track–chip–operator-type 可行性门控，再用历史评估给可行轨道打分，并探索可能超过当前优胜者的轨道。用户也可在合同里直接指定 dsl_track。"
+          - title: "硬约束 3：精度失败或只在可见用例上通过，都不能当成可交付，更谈不上逼近硬件上限"
+            detail: "可交付单元必须能构建、打包、安装、绑定 Python，并在真实 NPU 上做精度与性能评估。只在标准集通过、隐藏集失败的实现，说明它记住了可见用例而不是算子语义。进化若只看设备时间、不看精度，会把错误快路径留下来。"
+            designResponse: "底层 CAKE-Bench 把 operator task spec、test cases、precision requirements 与 operator scoring 分开。评估结果进入右侧 operator eval results，再交给 Self-Evolving Agent。论文在 CANN-Bench 上同时报告标准集与隐藏集，避免只谈可见用例。CAKE2 的 cake-evo 则按编译、精度与加速把变体分成 Good/Medium/Poor，再抽样作为下一轮灵感。"
+        takeaway: "因此这张图必须同时画出控制器、路由与技能、知识百科、评估套件和自我进化观察者：先选对轨道并按阶段生成可部署算子，再用基准评估挡住精度与交付失败，最后把经审查的测量经验写回 Book 与技能。少了 tiling/技能分阶段，存储层次约束无法落地；少了隐藏集与精度门，进化会优化错误目标。"
+      loops:
+        - name: "Loop 1 · Generation / Repair（单算子生成闭环）"
+          order: "1阶内环"
+          tone: "blue"
+          path: "cake Generation → 阶段产物 → CANN 编译/精度/性能评估 → 失败则修复或回到对应阶段"
+          whyNeeded: "若生成一次就交付，编译失败、绑定失败或精度失败的半成品会流出。没有按阶段回退，错误会从合同一直污染到设备代码，修复只能整段重来。"
+          detail: "顶层 cake 对应 Generation mode。CAKE2 文档把标准流程写成：算子描述 JSON、PyTorch 参考、函数式 API、DSL baseline、四遍 AscendC 变换、工程创建与本地编译、正确性与性能评估。论文进一步要求候选被建成 CANN 自定义算子包、安装进钉扎环境，并通过生成的 Python 绑定暴露；只能编译成 Kernel 片段、却不能打包或调用的代码，不算完成。评估失败时，构建错误回到 lowering 或工程构建，数值错误回到合同、参考或 tiling 假设，正确但偏慢的候选进入剖析引导修复或 Evolution。Advisor 在生成模式里诊断性能瓶颈并提出修改。"
+        - name: "Loop 2 · Evolution Campaign（多变体进化外环）"
+          order: "2阶外环"
+          tone: "orange"
+          path: "cake-evo 主 Agent → cake-partial 并行子 Agent → 评估排序 → Good/Medium/Poor 分层抽样 → 下一轮带灵感的变体"
+          whyNeeded: "若只保留一条生成轨迹，昇腾算子很容易停在第一个能跑的 tiling 方案上。没有分层抽样，搜索会只围着当前最快实现打转，多样性不足；没有隔离变体目录，并行探索会互相覆盖产物。"
+          detail: "cake-evo 是 Evolution 主 Agent，cake-partial 是进化子 Agent。CAKE2 的 EVO 文档写明：共享步骤先一次性生成 op_desc、参考、functional 与工程模板，再为每个 parallel 目录派生独立变体。第一轮纯探索，之后按加速把有效实现分成 Good 30%、Medium 40%、Poor 30%，并从各层抽取灵感，连同不同 meta-prompt 发给下一轮子 Agent。进化在达到目标加速、轮数用尽或没有任何成功实现时停止。论文中的 Evolution 模式同样复用共享产物、派生隔离变体，并按编译、精度与性能排序；EngramGateFusion 案例用来说明多轮优化可以继续压设备时间，但具体百分比绑定该案例，不能外推到所有算子。"
+        - name: "Loop 3 · Self-Evolving Agent + CAKE Book（跨任务知识环）"
+          order: "跨任务复用"
+          tone: "purple"
+          path: "operator eval results → Evolution analysis → Skill-editor / Book-editor → 后续任务的 Router、Skills 与 CAKE Book"
+          whyNeeded: "若每次任务都从空白技能和空白百科开始，已知失败会重复发生。若未经审查的经验直接写进 Book，错误 tiling 口诀会跨用户传播，比没有知识库更危险。"
+          detail: "右侧 Self-Evolving Agent 自上而下是 Skill-trace、Skill-judge、Skill-editor、Evolution analysis、Book-editor，底部接收 operator eval results。论文说明它追踪、评判并编辑技能，分析进化跑次，把核验过的经验写回 CAKE Book，并用测量结果闭环。CAKE Book 以 wiki 形式保存 DSL examples、API docs、CANN framework、math-algo wiki、troubleshooting 与 precision & perf，经跨用户讨论与上板验证后才成为规范。图中双向箭头表示 Book 与技能既被查询也被修订。CAKE2 当前插件文档更强调 cake / cake-evo / cake-partial 与本地 CANN 评估；知识复用与自我进化以对应论文图为准，阅读时不要把插件一次运行的产物目录误当成已经完成跨用户审查的 Book。"
+      zones:
+        - title: "顶层 · CAKE-Agents"
+          badge: "控制器"
+          detail: "顶层绿色条是 CAKE-Agents。cake 对应 Generation mode，走完整单算子生成。cake-evo 是 Evolution 主 Agent，负责多轮编排；cake-partial 是被主 Agent 调度的子 Agent，从 DSL 之后的半程继续生成和评估。cake-bench-adapt 负责 Benchmark adaptation，使评估能接到用户或官方任务集。这一层决定本轮是生成一个可部署算子，还是启动并行进化，而不是自己改写 AscendC 细节。"
+        - title: "中左 · CAKE-Router"
+          badge: "轨道选择"
+          detail: "左侧蓝框是 CAKE-Router。Scenario analysis 读取 op type, model, hardware，DSL selection 在 Vector DSL 与 Cube+Vector DSL 等轨道中选择。路由器先去掉不可行的轨道–芯片–算子类型组合，再根据结构画像与历史评估打分。用户也可以在合同里指定轨道。选轨发生在大规模写 AscendC 之前，避免在错误通路上消耗编译与上板预算。"
+        - title: "中右 · Skills harness"
+          badge: "阶段工具"
+          detail: "右侧黄框是 Skills (harness)。图中列出 op-desc-gen、dsl-lowering、dsl-optimization、ascendc-evaluation、msdebug-helper、mssanitizer-helper、ascend-call-gen、remote-cann-dev，以及 30+ skills。论文把 skill 定义成类型化生命周期工具：声明消费什么产物、写出什么产物、何种条件下可接受。编排 Agent 不内嵌全部流程，只声明可调用技能。CAKE2 插件同样用技能覆盖描述、参考、lowering、编译评估与远程 CANN 开发。没有这层工具，控制器只能靠一段长提示碰运气。"
+        - title: "下层 · CAKE Book"
+          badge: "跨用户知识"
+          detail: "第三层 CAKE Book 标注 cross-user encyclopedia。格子包括 DSL examples、API docs、CANN framework、math-algo wiki、troubleshooting、precision & perf。底部说明它是 wiki 结构知识，通过讨论面板在用户与 Agent 之间共享和更新。生成前查询 Book，是为了避开已知失败；写回则要求审查与上板证据。它保存的是可迁移经验，不是某一次运行的临时日志。"
+        - title: "底层 · CAKE-Bench"
+          badge: "评估套件"
+          detail: "底层黄框是 CAKE-Bench (user-defined evaluation suite)。它包含 operator task spec、test cases、precision requirements、operator scoring。底部写明用户自备任务集、用例与指标，评估反馈不绑死单一基准。论文实验把该套件实例化为 CANN-Bench，并同时看标准集与隐藏集。评估结果向右进入 Self-Evolving Agent，成为技能修订与 Book 回写的测量输入。没有这层，生成和进化都缺少统一的精度与性能裁判。"
+        - title: "右柱 · Self-Evolving Agent"
+          badge: "元进化观察者"
+          detail: "右侧蓝柱观察所有层。Skill-trace、Skill-judge、Skill-editor 处理技能生命周期；Evolution analysis 读取进化与评估证据；Book-editor 回写百科。它不替代 cake 或 cake-evo 去写某一个算子，而是根据测量改进下一轮的路由、提示、修复模板与知识。图中与 Skills、Book、Bench 的连线表明：自我进化的输入是跑次证据，输出是经门控的流程资产。"
+      endToEndRun:
+        scenario: "用户要为昇腾 NPU 生成一个融合算子：先用 cake 走生成模式得到可编译、精度通过的实现；若设备时间仍不理想，再启动 cake-evo，让 cake-partial 并行派生变体，评估后把有效经验留给后续任务。"
+        steps:
+          - step: "1"
+            actor: "CAKE-Agents · cake"
+            action: "用户给出自然语言或 api 描述。cake 把它收成算子合同，固定签名、形状约束与用例表。后续参考、路由和评估都从这份合同派生，避免中途改接口。"
+          - step: "2"
+            actor: "Skills · 参考与 functional"
+            action: "技能生成 PyTorch 参考并转成 functional 形式。参考提供正确性对照，functional 暴露数据流，供路由器画像和后续 lowering 使用。"
+          - step: "3"
+            actor: "CAKE-Router"
+            action: "路由器根据算子类型、模型与硬件做 Scenario analysis，在可行轨道中选择 Vector 或 Cube+Vector 等 DSL。选轨结果决定后面调用哪一套 lowering 与 call-generation 技能。"
+          - step: "4"
+            actor: "Skills · lowering / 工程 / 评估"
+            action: "选定轨道后，系统生成 host tiling 与 device 代码，创建 CANN 工程并本地编译，再安装、绑定并做精度与性能评估。失败则按阶段回到 lowering、合同或 tiling 假设，而不是交付半成品。"
+          - step: "5"
+            actor: "cake-evo + cake-partial"
+            action: "若要继续压设备时间，主 Agent 复用共享产物，并行拉起子 Agent 生成变体。每轮按编译、精度和加速分层，抽取灵感进入下一轮，直到达到目标、轮数用尽或没有成功实现。"
+          - step: "6"
+            actor: "CAKE-Bench + Self-Evolving Agent"
+            action: "评估套件给出任务规格、用例、精度与评分。测量结果进入 operator eval results，自我进化 Agent 分析跑次，经审查后修订技能并把经验写入 CAKE Book，供后续算子查询。"
+
+
   coreIdea:
     problem: 昇腾自定义算子要同时写好 host tiling 与 device kernel，通用模型直接生成 AscendC 的成功率很低。只生成一段 Kernel 也不够：可交付单元必须能构建、打包、安装、绑定
       Python，并在真实 NPU 上通过精度与性能评估。
@@ -2788,6 +3107,85 @@ projects:
       to: n3
       label: 校验失败则重试
       detail: 运行时校验失败或性能回退时，工人按精炼预算重试，必要时改走另一条合成路径。
+  architectureDiagram:
+    kind: custom-svg
+    image: arch/kernelagent.svg
+    caption: KernelAgent 定制架构图按五条泳道展开问题路由、Triton 生成与融合、运行时校验、硬件引导优化，以及组合交付，并画出生成校验内环、优化外环和 Roofline/SOL 门。
+    sourceLabel: 基于 meta-pytorch/KernelAgent 官方 README 的生成流水线与多工人优化流水线重绘
+    sourceUrl: https://github.com/meta-pytorch/KernelAgent
+    walkthrough:
+      overview: "从左到右读五条泳道：Problem & Router 接收 PyTorch / KernelBench 程序，由 AutoRouter 在 Direct Path 与 Complex Path · Fuser 之间选择；Triton Generation 在复杂路径上走 Fused Orchestrator、Subgraph Extractor、Dispatcher + Workers 与 Composer；Runtime Verifier 要求沙箱测试打印 PASS、禁止 PyTorch 回退，并对照参考做数值匹配；Hardware Opt Loop 用 NCU 剖析、Judge/Analyzer、Orchestrator 与并行 Opt-Agents 继续改 Kernel；Compose & Deliver 交出已验证 Triton、最佳快照、组合前向和运行产物。蓝色虚线是 Loop 1 生成校验，橙色虚线是 Loop 2 硬件引导优化，左下紫色框是 Roofline / SOL Gate。官方仓库把生成与优化画成两张图，这里按同一套公开模块重绘成一张系统图。"
+      firstPrinciples:
+        lead: "把 PyTorch 程序变成 Triton Kernel，首先要在 GPU 存储层次上重新安排数据：哪些中间结果还要写回 HBM，哪些可以留在片上并融合掉。融合与 tile 选择又会改变寄存器和共享内存压力，occupancy 不够时理论融合收益会消失。最后，任何加速都必须先通过相对 PyTorch 参考的数值检查，再用 SOL（speed-of-light，硬件性能上限）判断还剩多少空间。"
+        constraints:
+          - title: "硬约束 1：未融合的 PyTorch 前向会反复读写 HBM，翻译必须先保住数据流再谈加速"
+            detail: "KernelBench 风格程序常常由一串小算子组成，每个算子都把中间张量写回全局内存。若直接让模型一次生成整段 Triton，很容易得到无法组回原前向的碎片，或在形状、dtype 上 silently 偏离。存储层次上的浪费，往往来自没有先识别可融合子图。"
+            designResponse: "左列 AutoRouter 用 AST 与启发式在 Direct 与 Fuser 之间选择。复杂路径进入 Fused Orchestrator 重写可融合模块，Subgraph Extractor 产出带 ops、shapes、dtypes 的 JSON，Dispatcher 再为各子图并行生成 Kernel，Composer 把它们组回原前向。这样优化对象是可运行程序，而不是孤立片段。"
+          - title: "硬约束 2：融合与 tile 会抬高寄存器/共享内存压力，必须用真实硬件指标而不是感觉来改"
+            detail: "更大的 tile、更多展开或更激进的融合，可能减少 HBM 往返，却让 occupancy 下降、出现共享内存 bank 冲突或寄存器 spill。只看端到端时间，Agent 不知道瓶颈在算力、带宽还是利用率不足。没有 NCU 指标，优化会在错误方向上改写。"
+            designResponse: "第四列 Profiler Agent 收集 README 所述 28 项硬件指标，包括计算利用率、内存带宽、缓存命中、occupancy 与 stall 分解。Judge + Analyzer 做 roofline 分类并给出 Diagnoses / Prescribe，Orchestrator 再结合 History、RAG Knowledge 与 Reflexion 决定搜索，Opt-Agents 并行改写。"
+          - title: "硬约束 3：数值不正确或偷偷回退到 PyTorch 的实现，即使看起来更快也不能保留"
+            detail: "生成模型可能写出能跑通测试、实际却调用了 PyTorch 回退的包装，或在优化后引入数值漂移。若正确性门不硬，后续 SOL 优化会建立在错误 Kernel 上。性能回退若不撤回，搜索会把更慢或更不稳定的版本当成新基线。"
+            designResponse: "第三列要求沙箱测试打印 PASS 且退出码为 0，并明确 No PyTorch Fallback。数值对照冻结的 PyTorch 参考。优化环每轮再次做正确性检查，并用 CUDA event 计时；README 写明性能回退按分歧策略撤回。Roofline / SOL Gate 还规定：优化不得从未验证 Kernel 起步。"
+        takeaway: "因此这张图必须先路由和生成，再硬校验，最后才进入硬件引导优化：AutoRouter 决定走直接工人还是融合流水线，Verifier 挡住回退与数值错误，NCU 与 roofline 告诉优化环该改存储层次还是 occupancy，交付物则是能组回前向的 Triton 程序。少了校验，融合越激进越危险；少了硬件指标，优化不知道自己离 SOL 还有多远。"
+      loops:
+        - name: "Loop 1 · Generation Verify（生成校验内环）"
+          order: "1阶内环"
+          tone: "blue"
+          path: "Dispatcher / Direct workers → Triton 候选 → 沙箱 PASS 与数值匹配 → 失败则 refine 或 Direct ↔ Fuser 重路由"
+          whyNeeded: "若生成后不校验，错误 Kernel 会进入组合与优化。若允许静默 PyTorch 回退，测试通过只说明包装器能跑，并不说明 Triton 实现成立。"
+          detail: "蓝色内环覆盖生成阶段。工人写出 Triton 后，必须在沙箱子进程里跑单元测试，打印 PASS 或约定哨兵字符串，并以状态 0 退出。Verifier 禁止偷偷回到 PyTorch。复杂路径上，各子图 Kernel 还要经 Composer 组回前向，README 写明加上 --verify 时自测必须立刻成功。失败则按 refinement budget 重试；AutoRouter 在第一条路径失败时可以改走另一条合成路径。只有通过这一环的 Verified Triton Kernel 才能进入右侧交付或后续优化。生成阶段的成功标准是正确翻译，而不是已经接近 SOL。"
+        - name: "Loop 2 · Hardware-Guided Optimization（优化外环）"
+          order: "2阶外环"
+          tone: "orange"
+          path: "NCU profile → roofline SOL → Diagnose / Prescribe → Opt-Agents synthesize → 正确性 + CUDA event → keep or revert"
+          whyNeeded: "若停在“能跑的 Triton”，融合与访存仍可能远离硬件上限。若优化环不重新做数值检查，一次“更快”的改写可能已经算错。若性能回退不撤回，beam 搜索会在更差的分支上继续扩张。"
+          detail: "橙色外环从已验证 Kernel 开始。Profiler Agent 采集 NCU 指标，Judge + Analyzer 判断 memory-bound、compute-bound 或 underutilized，并给出诊断与处方。Orchestrator Agent 读取 History、RAG Knowledge 与 Reflexion，按 greedy 或 beam search 分配工人。Optimization Manager 下的 Opt-Agent 并行改 Kernel，Benchmarking 用 CUDA event 计时并跟踪 best-so-far。每轮仍对照 PyTorch 参考做数值正确性；变慢或分歧时按策略撤回。README 允许在达到约 95% SOL 或性能收敛时提前结束。产物写在 .optimize/ 目录，最佳实现是 best_kernel.py。"
+        - name: "Loop · Roofline / SOL Gate（硬件上限门）"
+          order: "跨任务复用"
+          tone: "purple"
+          path: "NCU 指标 → memory/compute/underutilized 分类 → SOL% 对照 → 决定继续优化还是早停"
+          whyNeeded: "若没有 roofline 门，优化环不知道该先修带宽还是先修算力，也容易在已经接近上限时继续消耗轮次。若把 PyTorch 加速比误当成 SOL，会在错误的天花板下宣布完成。"
+          detail: "左下紫色框是 Roofline / SOL Gate。它把 Kernel 分成 memory-bound、compute-bound 或 underutilized，并提醒 SOL% 是硬件上限，不是相对 PyTorch 的加速比。数值失败或明显变慢会触发 revert。图中还写明 Optimization never starts from an unverified kernel，把第三列校验和第四列优化的先后顺序固定下来。早停条件来自 README：达到约 95% SOL 或性能收敛。这道门不生成代码，只决定优化环还该不该转、该朝哪个瓶颈转。"
+      zones:
+        - title: "泳道 1 · Problem & Router"
+          badge: "问题入口"
+          detail: "左列收集 PyTorch / KernelBench 输入、AutoRouter、Direct Path 与 Complex Path。输入是前向模块或问题描述，形状、dtype 以及 CUDA / XPU 目标在这一层固定，参考输出也被冻住。AutoRouter 解析 AST，查找 attention、转置卷积、控制流和长算子链，决定走直接 KernelAgent 还是完整 Fuser。Direct Path 适合单算子或简单图；Complex Path 需要子图融合。路由决策可缓存，也可用参数关闭缓存。第一列失败时允许改走另一条路径，避免所有问题都进入最重的合成流程。"
+        - title: "泳道 2 · Triton Generation"
+          badge: "生成与融合"
+          detail: "第二列是复杂路径的生成主干：Fused Orchestrator 把模块重写成可融合形式并执行验证，Subgraph Extractor 让模型输出子图 JSON，并按形状签名去重，Dispatcher 把每条子图变成 Triton 生成任务并拉起并行工人，Composer 再把已验证 Kernel 缝回带 kernel_function 包装的 Triton 程序。直接路径不经过这一列的融合步骤，但仍由多工人生成。这一列的输出是候选 Kernel 或已组合程序，必须交给第三列校验。"
+        - title: "泳道 3 · Runtime Verifier"
+          badge: "正确性硬门"
+          detail: "第三列包含 Sandboxed Unit Test、No PyTorch Fallback、Numerical Match 与 Retry / Reroute。测试在子进程中运行，必须打印 PASS 并以 0 退出。禁止静默回退，是为了防止“测试绿了、其实还在跑 PyTorch”。数值对照冻结参考。失败则按精炼预算重试，必要时切换 Direct 与 Fuser。没有这一列，生成和优化都没有资格谈加速。"
+        - title: "泳道 4 · Hardware Opt Loop"
+          badge: "硬件引导"
+          detail: "第四列是优化多智能体：Profiler Agent 用 NCU 收集 28 项指标，Judge + Analyzer 做 roofline 分类并开出处方，Orchestrator Agent 维护 History、RAG Knowledge 与 Reflexion，Opt Manager 调度并行 Opt-Agents，并用 CUDA event 计时、在分歧时撤回。这一列消费的是已验证 Kernel，输出是更好或被撤回的候选。它回答的是“离硬件上限还有多远、下一刀该切哪里”，而不是重新做一遍 PyTorch 翻译。"
+        - title: "泳道 5 · Compose & Deliver"
+          badge: "交付产物"
+          detail: "右列给出 Verified Triton Kernel、Best Kernel Snapshot、Composed Forward 与 Run Artifacts。生成成功后得到可进入优化环的已验证 Kernel；优化结束后最佳快照落在 .optimize 目录。组合前向文件带自测，能重放原问题。运行产物包括融合代码、子图 JSON、会话记录和每轮优化提示，便于复盘某次合成是如何组回前向的。只有校验通过的实现才会进入最终组合或最佳快照。"
+      endToEndRun:
+        scenario: "把一个 KernelBench 风格的 PyTorch 前向交给 KernelAgent：AutoRouter 判定需要融合，Fuser 抽出子图并并行生成 Triton，运行时校验通过后组回前向；随后优化环用 NCU 与 roofline 继续改最佳 Kernel，直到接近 SOL 或收敛。"
+        steps:
+          - step: "1"
+            actor: "Problem & Router"
+            action: "输入 PyTorch 模块或 KernelBench 问题。AutoRouter 分析 AST 与启发式，选择 Direct 或 Fuser；本场景因存在可融合长链，进入 Complex Path。"
+          - step: "2"
+            actor: "Triton Generation"
+            action: "Fused Orchestrator 重写可融合模块，Subgraph Extractor 写出 subgraphs.json，Dispatcher 为各子图拉起 TritonKernelAgent 工人并行生成。直接路径若被选中，则由多工人直接生成单个 Kernel。"
+          - step: "3"
+            actor: "Runtime Verifier"
+            action: "每个候选在沙箱中测试，必须 PASS 且不得回退到 PyTorch，并对照参考做数值匹配。失败则精炼或改路由。全部子图通过后，Composer 组回前向，必要时立刻跑 --verify 自测。"
+          - step: "4"
+            actor: "Compose & Deliver · Verified Triton Kernel"
+            action: "得到已验证的 Triton 程序后，它可以作为生成阶段交付，也可以作为优化环的 Input Kernel。未通过校验的碎片不会进入这一步。"
+          - step: "5"
+            actor: "Hardware Opt Loop"
+            action: "Profiler 采集 NCU 指标，Judge/Analyzer 做 roofline 分类并开处方，Orchestrator 结合历史与反思分配 Opt-Agents。每轮改写后再次检查数值并用 CUDA event 计时，变慢则撤回。"
+          - step: "6"
+            actor: "Roofline / SOL Gate + Best Kernel Snapshot"
+            action: "若达到约 95% SOL 或性能收敛，优化环提前结束。最佳快照写入 best_kernel.py，运行产物留在独立目录。此时交付的是已验证且经过硬件指标引导的 Triton 实现，而不是未校验的生成草稿。"
+
+
   coreIdea:
     problem: 把 PyTorch 程序变成高性能 Triton Kernel，需要先正确翻译，再按真实硬件指标做融合与访存优化。一次提示生成很容易在正确性上失败，或生成无法组回原前向的碎片 Kernel。
     insight: KernelAgent 先做静态分析与子图提取，并行生成 Triton Kernel 并做严格运行时校验，再把合成 Kernel 组回原前向；随后由硬件指标引导的多智能体优化循环继续改进性能。
@@ -2913,6 +3311,85 @@ projects:
       to: n2
       label: 元进化：审核 harness 提案
       detail: Mode 3 在 Kernel 轮次成功后收集工具链改进提案，主控只采纳有证据且不破坏冻结评分面的改动。
+  architectureDiagram:
+    kind: official
+    image: arch/ako4x.webp
+    caption: AKO4X 官方系统架构图上半是一轮闭环：选父代、spawn 子环境、子 Agent 优化、归档变体，并回到 next round；下半是子 Agent 实际运行的 Generic Agent Substrate 与 Kernel-Specific Harness，含任务模板、跨会话参考归档和可渐进加载的 SKILL 目录。
+    sourceLabel: AKO4X 官方系统架构图（TongmingLAIC/AKO4X / assets/architecture.webp）
+    sourceUrl: https://github.com/TongmingLAIC/AKO4X/blob/main/assets/architecture.webp
+    walkthrough:
+      overview: "先看顶部橙色回箭头 next round (closed-loop)：一轮从 1 Operator request 到 2 Master picks parent、3 Spawn child env、4 Sub optimizes、5 Archive variant，再回到下一轮。紫色箭头 Sub runs on this stack 指向下面两层。中层 (a) Generic Agent Substrate 来自 Claude Code，包含 Agent Loop、Context Management、Tool Use。下层 (b) Kernel-Specific Harness 是 AKO4X 自己的价值所在：Task Template、Reference Archive (cross-session memory)，以及 SKILL Catalog 里的 Bench、Benchmark Adapter、Profiler-NCU、Sanitizer 和 Triton / CUDA / CuTe DSL / TileLang / C++。图中画的是闭环战役骨架；Mode 3 的 harness 提案发生在成功轮次之后，由主控审核，并不改这张图上的评分面。"
+      firstPrinciples:
+        lead: "GPU Kernel 要接近 SOL，必须在真实设备上反复测量访存、occupancy 与数值正确性。单次会话很难把上一轮的失败 tile、错误流水线和剖析结论带到下一轮；若评分基线或任务身份在跨轮中被改掉，所谓加速也无法比较。寄存器与共享内存一类结构决定一旦走错，没有归档和陷阱目录，后续轮次会重复同一条死胡同。"
+        constraints:
+          - title: "硬约束 1：Kernel 的存储层次与流水线选择必须在隔离环境里对着真实基准测"
+            detail: "同一算子可以写成 Triton、CUDA、CuTe DSL、TileLang 或 C++，数据流和 launch 配置完全不同。若优化发生在不可复现的工作目录里，换一台机器或换一次会话就对不上基准输入、基线和剖析条件。子 Agent 需要完整工具，但不能看见主控的编排层，否则容易改到不该改的评分脚本。"
+            designResponse: "图中第 3 步 Spawn child env 为每轮创建新工作区，第 4 步 Sub optimizes 在该环境里用技能、剖析器和基准迭代。README 写明 spawn.py 把 templates/skills 整树拷进子环境，主控的 master/ 与 campaign 脚本不进入子目录。默认基准是 FlashInfer-Bench，也可按移植指南替换适配器。"
+          - title: "硬约束 2：寄存器、共享内存与 DSL 选择属于高成本结构决策，失败经验必须跨轮留下"
+            detail: "一次会话里 Agent 可能试过错误的 tile、错误的归约或错误的 DSL，但会话结束后这些教训通常消失。下一轮若从空白 PyTorch 参考重来，会再次撞上同样的 occupancy 或同步错误。没有按算子归档的变体谱系，主控也无法选择真正有希望的父代。"
+            designResponse: "第 2 步 Master picks parent 从 Reference Archive 选父代，第 5 步 Archive variant 把本轮变体写回家族目录。归档保存工作变体、冻结基线、当前锚点、TRAPS.md 陷阱目录和失败转录。第 N 轮因此可以站在前几轮的教训上，而不是重开空白会话。"
+          - title: "硬约束 3：正确性未过或评分面被改动的 Kernel，不能成为跨轮冠军，也不能被说成接近 SOL"
+            detail: "数值错误的实现即使延迟更低也不能保留。若跨轮比较时任务身份、评分公式或基线被悄悄改掉，后一轮的“进步”可能只是尺子变了。Agent 自报加速不能代替基准适配器的官方结果。"
+            designResponse: "默认经 FlashInfer-Bench 适配器评分，可挂 sanitize 与 cheat_check。未过正确性的 Kernel 不能进入归档冠军。闭环文档写明 campaign 锁定 operator、GPU、backend 与 mode，基线环境不匹配则失效。主控第 7 步门禁冻结任务身份与评分/基线。Mode 3 即使改 harness，也不能动这把冻结的尺子。"
+        takeaway: "因此这张图必须同时画出闭环五步和下层 harness：主控选父代并拉起隔离环境，子 Agent 在通用 Agent 底座加 Kernel 技能上优化，通过基准的变体进入跨会话归档，再回到下一轮。少了隔离，测量不可复核；少了归档，结构失败会重复发生；少了冻结评分面，跨轮加速没有意义。"
+      loops:
+        - name: "Loop 1 · Sub Optimize（单轮优化内环）"
+          order: "1阶内环"
+          tone: "blue"
+          path: "Spawn child env → Sub optimizes（SKILL / NCU / Bench）→ 正确性与评分 → 本轮候选"
+          whyNeeded: "若没有单轮内环，主控只能保存一个从未被基准打过的草稿。子 Agent 若看不到 DSL 技能和剖析器，只能盲改 Kernel，存储层次和 occupancy 问题无法被定位。"
+          detail: "第 4 步 Sub optimizes 是单轮内环的执行点。子 Agent 跑在 (a) Generic Agent Substrate 上：Agent Loop、Context Management、Tool Use 由 Claude Code 提供。真正让它能改 Kernel 的是 (b) 的 Task Template 与 SKILL Catalog：Bench、Benchmark Adapter、Profiler-NCU、Sanitizer，以及 Triton、CUDA、CuTe DSL、TileLang、C++。技能在启动时只加载摘要，正文按需读取。默认基准要求 CUDA Driver 足够新，并可用本地 GPU 或 Modal。Mode 1 下，人也可以只 spawn 一次，进入子环境自己驱动这一环。未过正确性的实现不能进入后续归档冠军。"
+        - name: "Loop 2 · Closed-loop Campaign（跨轮归档外环）"
+          order: "2阶外环"
+          tone: "orange"
+          path: "Master picks parent → Spawn child env → Sub optimizes → Archive variant → next round (closed-loop)"
+          whyNeeded: "若每轮都从同一初始 Kernel 重开，跨轮记忆不存在，campaign 只是重复 Mode 1。若主控不选父代、不写归档，第 N 轮无法利用前几轮已经验证的变体和失败教训。"
+          detail: "顶部橙色箭头 next round (closed-loop) 把第 5 步 Archive variant 送回第 2 步 Master picks parent。Mode 2 是默认闭环：持久主控每轮 spawn 新子环境，给子 Agent 方向性提示而不是逐步微操，收集 Kernel 与指标，归档到 reference/<family>/，再用该变体和先前教训决定下一轮父代与提示。当前实现是每轮一个子代理、轮次串行。家族名是算子名的 kebab-case。主控决策写入只追加的 harness-ledger，便于事后审查。Mode 2 下 harness 保持静态，进化的是 Kernel 与归档，而不是模板本身。"
+        - name: "Loop 3 · Mode 3 Harness Co-evolution（可选工具链环）"
+          order: "跨任务复用"
+          tone: "purple"
+          path: "成功轮次 → 子 Agent 写 PROPOSALS.md → 主控证据审核 → 更新 templates/skills 等 harness → 下一轮子环境"
+          whyNeeded: "若工具链永远固定，重复出现的技能缺口只能靠子 Agent 每轮重新发现。若子 Agent 能直接改评分面或任务身份，跨轮比较会被破坏。Mode 3 必须是提案加审核，而不是子环境里的静默自改。"
+          detail: "这张官方架构图的主环是 Mode 2 闭环；Mode 3 在成功轮次后增加 phase-2 回顾。子 Agent 把 harness 改进写到 PROPOSALS.md，主控按证据决定是否改 templates/skills 等，并把接受/拒绝写入账本。主控目前只审核、不主动提案。README 也承认当前提案机制偏追加技能文档，还不是按模型能力增减脚手架的最终形态。冻结范围包括任务身份与基准评分/基线，防止跨轮尺子被改。Mode 在 campaign 开始时锁定，中途改 mode 会被主控拒绝。并行子代理与跨算子共享仍在路线图上，图中尚未画成多子并行。"
+      zones:
+        - title: "顶栏步骤 1–2 · Operator request 与 Master picks parent"
+          badge: "战役入口"
+          detail: "第 1 步 Operator request 指定要优化的算子、数据集与起始 Kernel。第 2 步 Master picks parent 由持久主控从家族归档里选择父代变体，并准备本轮方向。Mode 1 可以没有主控，只做单次请求；闭环模式里，选父代决定子环境从哪一份已验证实现出发。没有这一步，归档只是仓库里的静态文件，不会变成下一轮的起点。"
+        - title: "顶栏步骤 3–5 · Spawn、Sub optimizes 与 Archive variant"
+          badge: "单轮执行"
+          detail: "第 3 步 Spawn child env 创建隔离工作区并复制技能与基准适配器。第 4 步 Sub optimizes 让子 Agent 在该环境里迭代 Kernel。第 5 步 Archive variant 把通过验收的变体写入家族归档，供下一轮使用。紫色箭头说明子 Agent 并不是悬空运行，而是站在下面两层栈上。这三步构成图中可见的单轮闭环骨架。"
+        - title: "中层 · Generic Agent Substrate"
+          badge: "通用底座"
+          detail: " (a) Generic Agent Substrate 标注 from Claude Code，包含 Agent Loop、Context Management 与 Tool Use。它提供会话、上下文和工具调用能力，本身并不知道 FlashInfer-Bench 的评分数学，也不知道该加载哪份 DSL 技能。AKO4X 把可替换价值放在下一层，而不是改写通用 Agent 循环。换更强的编码 Agent 时，这一层是未来可能扩展的底座；当前仓库主要驱动 Claude Code。"
+        - title: "下层 · Kernel-Specific Harness"
+          badge: "Kernel 工具链"
+          detail: " (b) Kernel-Specific Harness 是 AKO4X 相对通用 Agent 多出来的一层。Task Template 定义子环境里的任务形状；Reference Archive 提供 cross-session memory。README 写明移植或扩展时，主要改这一层里与本次变更相关的部分，例如换基准或新增 DSL 技能。子 Agent 能优化 Kernel，靠的是这层模板、归档和技能，而不是主控提示里的长篇微指令。"
+        - title: "底栏 · SKILL Catalog"
+          badge: "渐进技能"
+          detail: "SKILL Catalog 列出 Bench、Benchmark Adapter、Profiler-NCU、Sanitizer，以及 Triton、CUDA、CuTe DSL、TileLang、C++。Benchmark Adapter 是可替换缝：所有基准调用走单一适配器，默认 FlashInfer-Bench。NCU 与 sanitizer 分别服务瓶颈分析和正确性调试。新增知识型技能主要是往 templates/skills/ 放文件夹；若引入新语言或新工具，可能还要改 spawn 的语言推断或适配器。渐进披露让子 Agent 启动时不被全部正文淹没。"
+      endToEndRun:
+        scenario: "对一个 FlashInfer-Bench 算子启动 Mode 2 campaign：主控从家族归档选择父代，spawn 新子环境，子 Agent 用 NCU 与基准迭代 Kernel，通过正确性的变体被归档，再进入下一轮。若开启 Mode 3，成功轮次后还要审核 harness 提案。"
+        steps:
+          - step: "1"
+            actor: "Operator request"
+            action: "指定算子、数据集、GPU 与 backend，并锁定 campaign 的 mode。家族目录若不存在，需要先按闭环文档引导基线。此时还没有本轮子环境。"
+          - step: "2"
+            actor: "Master picks parent"
+            action: "主控读取 Reference Archive 中的工作变体、锚点、陷阱目录和失败转录，选择父代，并写下本轮方向性提示。它分配注意力，但不代替基准做保留决定。"
+          - step: "3"
+            actor: "Spawn child env"
+            action: "spawn 创建新的隔离工作区，拷贝任务模板、技能目录和基准适配器，并用父代 Kernel 作为起点。子环境看不到 master/ 编排层。"
+          - step: "4"
+            actor: "Sub optimizes"
+            action: "子 Agent 在 Generic Agent Substrate 上按需加载 SKILL，调用 Bench、NCU 与 Sanitizer 迭代 Kernel。它可以用 Triton、CUDA、CuTe DSL、TileLang 或 C++，但评分必须走 Benchmark Adapter。"
+          - step: "5"
+            actor: "Archive variant"
+            action: "本轮结束后，通过正确性与评分门禁的变体写入家族归档，更新锚点、教训和失败记录。未过正确性的实现不能成为冠军。主控把本轮摘要追加到账本。"
+          - step: "6"
+            actor: "next round (closed-loop)"
+            action: "橙色回箭头启动下一轮：主控再次选父代并 spawn。若是 Mode 3 且本轮成功，子 Agent 先写 harness 提案，主控只采纳有证据且不破坏冻结评分面的改动，然后再进入下一轮。"
+
+
   coreIdea:
     problem: 单次 Kernel 优化会话很难把上一轮的教训带到下一轮，更难让工具链自己变好。固定 skill 可以优化一个 Kernel，但跨轮记忆、失败目录和 harness 改进都缺少主控门禁。
     insight: AKO4X 用 campaign 多轮运行积累每算子归档；Mode 3 允许子 Agent 每轮提出对模板与工具链的改动，由主控证据审核后采纳。默认基准是 FlashInfer-Bench，评分与基线被冻结以保证跨轮可比。
