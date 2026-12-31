@@ -214,8 +214,9 @@ async function main() {
     console.warn(`expected 27 projects, found ${projects.length}`);
   }
 
+  const previous = await readJsonIfExists(WEB_DATA_PATH);
   const payload = {
-    generatedAt: new Date().toISOString(),
+    generatedAt: metricsDoc?.generatedAt || previous?.generatedAt || new Date().toISOString(),
     metricsGeneratedAt: metricsDoc?.generatedAt || null,
     meta: doc.meta || {},
     layers: doc.layers || [],
