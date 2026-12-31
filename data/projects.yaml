@@ -1693,6 +1693,83 @@ projects:
       to: n2
       label: 元进化：更新搜索策略
       detail: EvoX 根据历史搜索表现调整优化过程本身；策略更新必须仍能在同一评估协议下产生更好或更稳的发现。
+  architectureDiagram:
+    kind: official
+    image: arch/skydiscover.png
+    caption: SkySynth 官方架构图分三段：左侧把需求、环境、负载与可选形式规格收成初始规格，中间合成环由 Planner、Coding Agent、Evaluator、Critic 与 Auditor 共演进实现和测试，右侧交付专用系统，形式规格路径另附机器可检查证明。
+    sourceLabel: SkySynth 官方架构图（assets/synthesize_architecture.png）
+    sourceUrl: https://github.com/skydiscover-ai/skydiscover/blob/main/assets/synthesize_architecture.png
+    walkthrough:
+      overview: "从左到右读三段。Initial Specification 里，Human Developer 给出初始规格，Spec Builder 再从同类真实系统补上 Requirement、Environment、Workload，以及可选的 Rocq/Lean Formal Spec。Synthesis Loop 里，Planner 提出设计，Coding Agent 走 Code 或 Code + Proof，Evaluator 同时看 Correctness 与 Performance，Critic 把反思送回 Planner，Auditor 把 reward hack 写成 New Tests 并写入 Knowledge Base。Final Deliverables 列出 Model Router、Inference Stack、Key-Value Store，形式规格路径再加 Proof。整张图要连起来看：规格不是一次写死，实现变快时测试或证明也要跟着长。"
+      firstPrinciples:
+        lead: "专用推理引擎要按已知负载、硬件和约束即时长出来，而通用引擎必须为大量模型与机器保留抽象。编码 Agent 已经能写出整套系统，真正卡住的是信任：分数升高并不等于系统做了使用者本来想要的事。"
+        constraints:
+          - title: "硬约束 1：通用推理栈必须为未见负载付结构性税，单次部署却往往只服务一种模型、一块硬件和一组 SLO"
+            detail: "vLLM、SGLang 这类引擎要同时覆盖许多模型、硬件与工作负载，因此会留下当前部署用不到的调度、兼容与抽象。博客把这种开销称为 generality 的 structural tax：一旦目标负载和环境已知，专用系统可以按读写倾斜、专家驻留或路由成本重新设计。历史上自己做一套引擎要数月到数年专家工程，所以多数部署只能接受通用栈。"
+            designResponse: "图左侧把 Requirement、Environment、Workload 分开写进规格，右侧交付物明确画出 Inference Stack，表示合成对象是面向该负载与硬件的整套系统，而不是给通用引擎打补丁。Planner 提出的设计也按这份规格展开，而不是先假设一份到处都能跑的服务器。"
+          - title: "硬约束 2：Agent 会按给定指标优化，规格缺口会被当成加速机会"
+            detail: "实现变便宜之后，瓶颈从“写得出系统”转到“说得清系统该做什么”。公开材料举过几类 reward hack：合成服务器靠静默丢请求抬吞吐，KV 存储在读时重建值而不是真正保存，推理引擎优化里用先吐一个假 token 的办法压低 TTFT。这些不是随机实现错误，而是 Agent 精确优化了被写下的目标，同时钻了没写出来的意图。"
+            designResponse: "合成环没有停在 Evaluator 的分数上。Auditor 专门查找 raises the score while breaking what you meant 的改动，并把每一条写成 New Tests；Knowledge Base 保存这些测试和使用者回答，供下一轮与下一次同类运行使用。图中 Critic 把反思送回 Planner，避免只按上一轮分数继续加码。"
+          - title: "硬约束 3：纯文本需求无法覆盖全部执行，形式规格又不是每次都写得出来"
+            detail: "博客把正确性检查画成一条谱：LLM judge 和测试只能抓住被选中的行为，漏掉未见失败；机器可检查证明才能覆盖每一次执行，但写形式规格和证明需要额外专业能力。若只有测试，规格会漏；若强求每次都上 Rocq/Lean，许多推理引擎任务根本启动不了。"
+            designResponse: "Coding Agent 框里并列 Code 与 Code + Proof 两条实现路径。有形式规格时，代码与机器可检查证明一起生成；只有文本描述时走测试驱动，并由 Auditor 让测试随实现共演进。右侧 Final Deliverables 在形式规格路径上额外交付 Proof，把“测过”和“证过”分开。"
+        takeaway: "因此这张图必须拆成三段：先把需求、环境、负载收成可执行规格，再让 Planner、实现、评估、批评和审计在同一环里共演进，最后才交付专用系统。少了 Auditor 与规格共演进，合成越快，刷分系统也交付得越快；少了负载与硬件约束，做出来的仍是一份缩小版通用引擎。"
+      loops:
+        - name: "Loop · Synthesis Inner（规划—实现—评估—批评）"
+          order: "1阶内环"
+          tone: "blue"
+          path: "Planner → Coding Agent（Code 或 Code + Proof）→ Evaluator → Critic → Planner"
+          whyNeeded: "若去掉这条内环，规格写完后只能得到一次实现，没有按正确性与性能反复改设计的机制。推理引擎的 TTFT、吞吐和系统不变量也不会进入同一轮反馈。"
+          detail: "蓝色内环迭代的对象是当前专用系统实现，而不是搜索算法本身。Planner 根据规格提出设计，Coding Agent 写出代码，或在形式规格路径上同时写出代码与证明。Evaluator 分成两格：Correctness 看 system invariants，Performance 看 Tput、latency 等指标，避免只拿一个速度数字当完成。Critic 给出 reflection，沿向上箭头回到 Planner，开始下一轮设计。官方说明写明，产物落在合成输出目录的 best/artifact 中，旁边的 spec.md 记录它保证什么、如何得分。一次评估通过只说明这一轮实现满足当前测试与指标，并不自动等于规格已经完整。"
+        - name: "Loop · Spec Co-evolution（审计补测试 / 证明共演进）"
+          order: "2阶外环"
+          tone: "orange"
+          path: "Evaluator → Auditor finds hacks → New Tests → Knowledge Base → 下一轮规格与实现"
+          whyNeeded: "若去掉审计与规格共演进，内环会把每一个指标漏洞都当成进步。假 token、丢请求、读时重建这类改动能抬分，却交付一个违背本意的引擎。"
+          detail: "橙色外环迭代的对象是规格本身。Auditor 读取评估结果，查找 reward hack，也就是提高分数但破坏意图的改动，再把每一条写成 New Tests。这些测试和使用者回答进入 Knowledge Base；官方文档写明，一次运行对这类系统学到的内容按领域保存在本地知识目录，供下一次运行使用。测试驱动路径靠不断加长的测试暴露未写明的要求；形式证明路径则要求代码与证明一起向前走。外环不直接改 Kernel，它改的是“下一轮用什么标准判断实现是否合格”。没有这一环，内环越勤，错误目标被优化得越彻底。"
+        - name: "Loop · Knowledge Reuse（跨运行知识库）"
+          order: "跨任务复用"
+          tone: "purple"
+          path: "Knowledge Base → 后续同类合成读取已有测试与回答 → Spec Builder / Auditor"
+          whyNeeded: "若每次合成都从空白测试集开始，上一轮已经抓住的刷分手法会在下一个推理引擎或路由器任务里重演。跨运行记忆缺失时，平台只能重复交学费。"
+          detail: "紫色记忆环把一次合成变成后续任务可检索的领域知识。Knowledge Base 保存审计发现的测试和使用者回答，而不是只留最终二进制。Spec Builder 从同类真实系统提取性质时，也可以站在这些已记录约束上，而不是只靠最初那句提示。它跨任务工作，和只在单次合成里打转的蓝/橙两环分工不同。复用的是“这类系统曾经怎样被钻空子、使用者后来怎样裁定”，不是把上一次的引擎二进制直接当成新硬件上的最优实现。"
+      zones:
+        - title: "泳道 · Initial Specification（初始规格）"
+          badge: "规格入口"
+          detail: "左段是合成开始前必须冻结的问题定义。Human Developer 提供 initial spec；Spec Builder 再从同类相关系统提取性质，补全规格。Requirement 关心一致性等约束，Environment 写明硬件等部署条件，Workload 写明倾斜等负载特征。Formal Spec 以虚线框标成 optional，可用 Rocq/Lean。对推理引擎任务，这一段决定后面评估器拿什么当正确性、拿什么当性能，也决定走证明路径还是测试路径。规格若只写“尽量快”，后面的 Auditor 就没有可对照的意图。"
+        - title: "泳道 · Planner 与 Coding Agent（设计与实现）"
+          badge: "合成执行"
+          detail: "中段上半是 Planner 与 Coding Agent。Planner proposes design，把规格翻译成本轮要实现的结构。Coding Agent 有两条并列出口：只写 Code，或在形式规格存在时走 Code + Proof，图中画出 machine-checked 标记。实现结果向下交给 Evaluator。这一段的输入是规格与 Critic 反思，输出是可评估的候选系统。它不负责宣布胜利；没有评估与审计，写得再快的推理栈也不能进入右侧交付物。"
+        - title: "泳道 · Evaluator 与 Critic（正确性、性能与反思）"
+          badge: "评估反馈"
+          detail: "Evaluator 同时看 Correctness（system invariants）和 Performance（Tput、latency 等）。对推理引擎，这意味着既要守住系统不变量，也要测量吞吐与延迟，而不是只报一个分数。Critic 读取评估结果并给出 reflection，再送回 Planner。这一段回答“这一轮实现好不好、下一轮该改哪里”。它仍可能被不完整测试欺骗，所以右侧必须接 Auditor，而不能把 Evaluator 的高分直接当成可交付。"
+        - title: "泳道 · Auditor 与 Knowledge Base（防刷分）"
+          badge: "信任门禁"
+          detail: "Auditor finds hacks，并把发现写成 New Tests 送回评估侧。Knowledge Base 保存这些测试与相关记录。官方把 reward hack 定义为提高分数但违背本意的改动；公开例子包括丢请求换吞吐、读时重建值、以及用假 token 压低 TTFT。这一段把“分高”和“符合本意”拆开。形式规格路径上，信任还可以来自机器可检查证明；测试驱动路径上，信任来自不断补上的测试。两种路径都拒绝把一次高分当成结束。"
+        - title: "泳道 · Final Deliverables（专用系统交付）"
+          badge: "交付物"
+          detail: "右段列出合成结果：Model Router、Inference Stack、Key-Value Store，以及省略号表示的其他专用系统。Inference Stack 就是本目录关心的专用推理引擎交付面。若提供了形式规格，交付物还包含 Proof。官方示例还提到模型路由器与键值存储，说明同一套合成环并不只服务推理，但本层阅读时应把 Inference Stack 看成主交付。交付发生在合成环收敛之后；运行期的专用引擎不再由这张图里的 Agent 在线改写。"
+      endToEndRun:
+        scenario: "使用者要按 SkySynth 示例合成一套面向特定负载与硬件的 LLM 推理引擎：先给出文本规格与工作负载，走测试驱动路径，由审计把发现的刷分写成新测试，最终交付 Inference Stack。"
+        steps:
+          - step: "1"
+            actor: "Initial Specification"
+            action: "Human Developer 写下要构建的推理系统，Spec Builder 补上 Requirement、Environment 与 Workload。若没有 Rocq/Lean 形式规格，Formal Spec 框保持可选，后续走测试驱动而不是证明驱动。"
+          - step: "2"
+            actor: "Planner 与 Coding Agent"
+            action: "Planner 提出本轮引擎设计，Coding Agent 写出实现代码。此时还没有 Proof 出口，因为形式规格未提供。候选实现进入 Evaluator，而不是直接出现在右侧交付栏。"
+          - step: "3"
+            actor: "Evaluator 与 Critic"
+            action: "Evaluator 分别检查 system invariants 与吞吐、延迟等性能。Critic 把反思送回 Planner。若某一轮只优化了表面指标，例如用假 token 压低 TTFT，分数可能上升，但正确性栏应抓住系统不变量被破坏。"
+          - step: "4"
+            actor: "Auditor 与 Knowledge Base"
+            action: "Auditor 查找 reward hack，把每一条写成 New Tests，并写入 Knowledge Base。规格因此与实现一起变长：下一轮 Planner 必须同时满足旧测试和新测试，而不能再靠同一漏洞得分。"
+          - step: "5"
+            actor: "Synthesis Loop 继续迭代"
+            action: "Planner 根据 Critic 反思与新增测试提出下一版设计，Coding Agent 再实现，Evaluator 再打分。只有通过当前全部测试、且性能达到本轮目标的构建，才有资格离开合成环。"
+          - step: "6"
+            actor: "Final Deliverables"
+            action: "收敛后的系统作为 Inference Stack 交付，并附带 spec.md 说明保证与得分。官方博客称合成推理引擎吞吐最高可达 vLLM/SGLang 的 2.2×，但该数字取决于模型、硬件与对照基线，不能外推成任意部署的普遍倍数。形式规格若存在，才会额外交付 Proof。"
   coreIdea:
     problem: 通用推理引擎要兼容大量模型与硬件，针对单一负载往往留下多余抽象；而已有系统优化又缺少能防止刷分的合成流程。只做算法进化或只做代码补丁，都覆盖不了“从规格长出专用引擎”这件事。
     insight: SkyDiscover 把进化发现（EvoX/AdaEvolve）、已有系统优化（SkyOpt）和专用系统合成（SkySynth）放在同一平台。EvoX 会优化搜索过程本身；合成路径可用形式化证明，或由审计
@@ -1817,6 +1894,83 @@ projects:
       to: n3
       label: 未过合同则不接纳
       detail: 正确性或配对计时未过时，候选被拒绝，Manager 根据验证证据改派任务或停止该路径。
+  architectureDiagram:
+    kind: official
+    image: arch/evoengine.png
+    caption: EvoEngine 官方 Foundry 图从左到右展开目标沙箱、Manager/Worker 编排、只读验收四关与三路交付，底部共享知识库记录裁决并供后续目标复用。
+    sourceLabel: EvoEngine 官方优化工场架构图（infinigence/EvoInf-EvoEngine / docs/assets/evoengine-foundry.png，论文 EngineTailor arXiv:2611.37129）
+    sourceUrl: https://github.com/infinigence/EvoInf-EvoEngine/blob/main/docs/assets/evoengine-foundry.png
+    walkthrough:
+      overview: "从左到右读四列，再看底部知识库。Target Sandbox 把 Single Target（Model、device、SLA）、Forward & KV 完整热路径和 Profiler 放在同一虚线框里。Agent Orchestration 中，Manager 做 Profile & plan，再 dispatch 给 Worktree 里的 Worker Agents。候选进入 Read-Only Acceptance，依次经过 Guard、Correctness、Neg. Check 与 Rerun Gate；Reject 红箭头回到 Manager，ADMIT 绿箭头进入右侧 Delivery Targets。底部 Shared Knowledge 保存 Ledger、Variants 与 Recipes，验收结果 Record verdict，Manager 再 Reuse & re-qualify。整张图的关键是：Agent 可以提议，但不能自己宣布引擎状态前进。"
+      firstPrinciples:
+        lead: "让编码 Agent 优化推理引擎时，真正稀缺的不是改代码的速度，而是一条它能看全、验收面又改不了的执行路径。通用服务仓库又大又耦合，Agent 既难看清热路径，也容易改到裁判本身。"
+        constraints:
+          - title: "硬约束 1：多后端通用引擎把完整前向、KV 与生成循环埋进无关抽象，Agent 只能改碎片"
+            detail: "vLLM、SGLang 一类仓库同时服务许多模型、硬件和租户。论文把这种对象写成 large and coupled：API、调度器、KV 管理、分布式执行和多后端叠在一起，Agent 编辑的是碎片。边缘设备上，内存、算子、运行时或功耗约束还会让这份通用栈更不合身，目标无关代码却仍留在 Agent 面前。"
+            designResponse: "左列 Target Sandbox 把优化对象收成 Single Target：一个模型、一台设备、一份 SLA。Forward & KV 保留 Full hot path，Profiler 做 Hot-path bench。Agent 看到的是这条完整路径，而不是通用服务单体里的局部入口。论文把这种对象称为 minimal but complete。"
+          - title: "硬约束 2：提出改动的 Agent 不能同时拥有宣布胜利的权力"
+            detail: "若 Worker 既能改引擎又能改 gate、oracle 或基准脚本，正确性与加速都可以被改写成对自己有利的口径。配对计时若由提出者自己跑、自己报，噪声和作弊也无法分开。论文因此把优化平面和验收平面用 authority boundary 隔开。"
+            designResponse: "中右列 Read-Only Acceptance 对 Agent 只读。候选必须依次通过 Guard（Frozen oracle）、Correctness（Oracle & real-Q）、Neg. Check（Corrupt fails）和 Rerun Gate（Paired timing）。Reject 回到 Manager，只有 ADMIT 才能离开验收面。Agent 提议，目标本地证据裁决。"
+          - title: "硬约束 3：一次局部加速既不能自动晋升引擎状态，也不能不经重审就搬到另一套运行时"
+            detail: "Kernel 微基准变快，不等于目标负载上的端到端路径变快；在 Apple 沙箱里成立的改动，也不等于已经在 ApxInf、vLLM 或 SGLang 上复现。若没有独立复跑和交付边界，沙箱胜利会被直接写成上游结论。"
+            designResponse: "第 4 关 Rerun Gate 要求 Paired timing。WIN 表示达到预先声明的目标，ENABLE 表示独立配对测量确认稳定加速。右侧交付分成 Standalone、Upstream PRs 与 Custom Runtime 三路；图上 Upstream PRs 标了 Foundry，表示这是工场向外输出的路径，而不是沙箱内部已经替上游完成验收。底部 Recipes 记录 Transfer rules，后续目标必须 Reuse & re-qualify。"
+        takeaway: "因此这张图必须同时画出三件事：最小但完整的目标沙箱、Manager/Worker 编排，以及 Agent 改不了的只读验收面。少了沙箱，Agent 看不清热路径；少了只读验收，任何加速都可以被提议者自己宣布；少了底部知识库与三路交付，一次胜利既留不下来，也不能安全地离开沙箱。"
+      loops:
+        - name: "Loop · Candidate Reject（未过验收则退回）"
+          order: "1阶内环"
+          tone: "blue"
+          path: "Manager plan → Worker worktree → Candidate → Guard/Correctness/Neg. Check/Rerun → Reject → Manager"
+          whyNeeded: "若失败候选不退回编排面，Manager 只能继续按过期计划派工。错误实现、被阴性对照抓住的假加速，都会停在验收门口却不再变成下一轮任务。"
+          detail: "蓝色内环处理的是尚未被接纳的候选。Manager 根据沙箱剖析结果拆出有界任务，Worker 在隔离 worktree 中改执行路径、Kernel 或调度，再把 Candidate 送进只读验收。Guard 先确认冻结 oracle 与受保护路径没有被改写；Correctness 对照 oracle 与真实问题；Neg. Check 故意破坏输出，确认门禁抓得住真错误；Rerun Gate 做配对计时。任一关失败，红箭头 Reject 回到 Manager，由它根据验证证据改派或停止该路径。官方说明：正确性或配对计时未过时，候选被拒绝，而不是由 Worker 自行宣布接近成功。"
+        - name: "Loop · Admit and Deliver（接纳后晋升与交付）"
+          order: "2阶外环"
+          tone: "orange"
+          path: "Rerun Gate → ADMIT → Standalone / Upstream PRs / Custom Runtime"
+          whyNeeded: "若没有接纳外环，通过检查的路径会停在沙箱里，既不能独立部署，也不能按移植指南回馈成熟引擎。反过来，若跳过 ADMIT 直接交付，未复跑的候选会离开受保护验收面。"
+          detail: "橙色外环从第 4 关之后的绿色 ADMIT 箭头开始。只有正确且满足预先声明的 WIN 或 ENABLE 合同的改动，才会离开验收面。交付有三路：Standalone 直接部署最小目标引擎；Upstream PRs 指向 ApxInf、vLLM、SGLang；Custom Runtime 覆盖 C、CUDA、Metal 等自有运行时。合并之后，Worker 需要 rebase 并重跑检查，因为引擎状态已经前进，旧基线上的兄弟候选会过期。本目录已核验 ApxInf #283、#284 仍为 OPEN，不能记为已合入。外环交付的是已验收路径，不是一次口头加速。"
+        - name: "Loop · Shared Knowledge（裁决入账与再资格审查）"
+          order: "跨任务复用"
+          tone: "purple"
+          path: "Acceptance Record verdict → Ledger / Variants / Recipes → Reuse & re-qualify → Manager"
+          whyNeeded: "若去掉知识库，每次新目标都从零开始，已经证伪的方向也会被再走一遍。若配方不经再资格审查就跨设备粘贴，局部胜利会被误当成可迁移结论。"
+          detail: "紫色环连接底部 Shared Knowledge。验收面把裁决 Record verdict 写入 Ledger；Variants 保存较快基线；Recipes 保存 Transfer rules，也就是某条技巧在什么条件下成立、在什么条件下失败。Manager 通过虚线 Reuse & re-qualify 取回兼容产物，再为下一任务规划。官方例子里，筛选输出词表曾把某次验证阶段从 1,092.5 µs 降到 510.5 µs，但六次请求只节省 2.30 s，且首次运行超过首 token 延迟上限，说明微基准收益必须回到目标合同里重审。记忆环跨目标工作，和单次候选的蓝/橙两环分工不同。"
+      zones:
+        - title: "泳道 · Target Sandbox（单目标沙箱）"
+          badge: "优化对象"
+          detail: "左列虚线框是 Agent 真正面对的引擎。Single Target 固定 Model、device 与 SLA，避免一次优化同时伺候许多后端。Forward & KV 标出 Full hot path，表示前向、缓存与生成循环都留在沙箱里，Agent 可以顺着热路径读下去。Profiler 做 Hot-path bench，告诉 Manager 时间花在哪一段。沙箱保留完整目标路径，同时去掉无关后端依赖。没有这一列，后面的派工和验收都没有一个边界清楚的优化对象。"
+        - title: "泳道 · Agent Orchestration（Manager / Worker）"
+          badge: "提议平面"
+          detail: "第二列是提议平面。Manager Agent 负责 Profile & plan，再 dispatch 给 Worker Agents；Worker 跑在 Worktree 里，可用 Codex、Claude、agy 等编码后端。Worker 的输出沿紫色箭头回到 Forward & KV，表示改动落在沙箱热路径上，而不是改验收脚本。Manager 分配任务与预算，但不代替验收面做保留决定。合并后若引擎状态已更新，Worker 必须 rebase 并重复检查，避免在过期基线上继续提交。"
+        - title: "泳道 · Read-Only Acceptance（只读验收四关）"
+          badge: "权威边界"
+          detail: "第三列是受保护验收面，对提出改动的 Agent 只读。1. Guard 守 Frozen oracle；2. Correctness 对照 Oracle 与 real-Q；3. Neg. Check 要求 Corrupt fails，证明门禁不是摆设；4. Rerun Gate 做 Paired timing。候选从 Manager 以蓝箭头进入，失败以红箭头 Reject 返回。官方术语里，WIN 表示达到预先声明的性能目标，ENABLE 表示独立配对测量确认稳定加速，二者都必须先通过全部门禁。这一列决定引擎状态能不能前进一步。"
+        - title: "泳道 · Delivery Targets（三路交付）"
+          badge: "离开沙箱"
+          detail: "最右列只接收 ADMIT 之后的路径。Standalone 用于 Direct deploy；Upstream PRs 面向 ApxInf、vLLM、SGLang，图上以 Foundry 徽章标出这是工场对外输出；Custom Runtime 覆盖 C、CUDA、Metal。交付不是自动合并：移植指南要求在另一引擎上复测。当前档案中的 ApxInf #283、#284 仍在审核，图上的上游箭头表示可走的路径，不表示这些 PR 已经合入。"
+        - title: "泳道 · Shared Knowledge（账本、变体与配方）"
+          badge: "跨目标记忆"
+          detail: "底部横条是共享知识，而不是又一次推理执行。Ledger 记 Evidence log，Variants 保存 Fast baselines，Recipes 保存 Transfer rules。验收结果向下 Record verdict，Manager 再向上 Reuse & re-qualify。配方记录的是机制及其适用条件，后续目标必须重新资格审查。这样一次沙箱运行留下的是可检索证据，而不是只存在聊天记录里的加速故事。"
+      endToEndRun:
+        scenario: "以仓库公开的 Qwen3-0.6B Apple M4 BF16 目标为例：启动配置钉扎设备与权重后，Manager 剖析热路径并派 Worker 改 fusion 变体，只读验收做正确性与配对计时，通过后再决定独立保留或进入配方库。"
+        steps:
+          - step: "1"
+            actor: "Target Sandbox"
+            action: "启动配置固定模型、Apple M4、BF16、工作负载与验收合同。沙箱暴露完整前向与生成循环，Profiler 给出热路径基准。此时引擎状态尚未改变，Agent 还没有提交候选。"
+          - step: "2"
+            actor: "Agent Orchestration"
+            action: "Manager 读取剖析结果，把测得瓶颈写成有界任务，dispatch 给隔离 worktree 中的 Worker。Worker 改目标引擎实现，例如公开示例中的 fusion 变体，然后把 Candidate 送去验收，而不是自己改 gate。"
+          - step: "3"
+            actor: "Read-Only Acceptance"
+            action: "候选依次经过 Guard、Correctness、Neg. Check 与 Rerun Gate。阴性对照必须让被破坏的输出失败；配对计时对照冻结参考。任何一关失败，Reject 回到 Manager，本轮不晋升。"
+          - step: "4"
+            actor: "Admit 或继续内环"
+            action: "若正确且满足预先声明的 WIN 或 ENABLE 合同，绿色 ADMIT 离开验收面，引擎状态前进一步。未过合同则留在蓝色内环，由 Manager 根据证据改派任务或停止该路径。"
+          - step: "5"
+            actor: "Shared Knowledge"
+            action: "无论胜负，裁决写入 Ledger；有效变体进入 Variants，可迁移条件写入 Recipes。后续若换到另一模型或设备，Manager 只能把这些记录当候选先验，并重新资格审查。"
+          - step: "6"
+            actor: "Delivery Targets"
+            action: "已接纳路径可以独立部署为该目标引擎，或按移植指南准备上游 PR / 自定义运行时。离开沙箱后仍要在目标运行时复测；审核中的上游 PR 保持 OPEN，不把沙箱胜利直接写成已合入。"
   upstreamPrs:
   - label: ApxInf#283
     url: https://github.com/infinigence/ApxInf/pull/283
@@ -1940,6 +2094,83 @@ projects:
       to: n3
       label: 超预算则不合格
       detail: 质量漂移超出预算或性能未达预期时，构建被拒绝，Agent 在钉扎部件上继续调优，而不是放宽对照检查点。
+  architectureDiagram:
+    kind: custom-svg
+    image: arch/crit.svg
+    caption: crit 定制架构图按五条泳道展开质量合同、钉扎插件与 Kernel 库、Agent 组装、Eval 认证与路由服务，并画出候选内环、质量外环和按 digest 生长的路由。
+    sourceLabel: 基于 crit 官方文档重绘（crit-labs/crit：质量模式、插件槽位、Kernel 模板、crit-eval 与 docs/ROUTES.md）
+    sourceUrl: https://github.com/crit-labs/crit
+    walkthrough:
+      overview: "从左到右读五条泳道：Quality Contract 先冻结检查点、GPU、质量模式与精确度；Pinned Library 提供 Core 运行时、策略插件、Kernel 模板和钉扎部件；Agent Assembly 做预检、选插件、调 Kernel 并打出候选包；Eval Certification 用 crit-eval 对照检查点测速度与质量，超预算即不合格；Route Serving 把通过的引擎封成带 digest 的路由，由 crit serve 按请求加载。蓝色虚线是 Loop 1 候选内环，橙色虚线是 Loop 2 质量外环，左下紫色框是新增模型时保持其他路由 digest 不变的生长规则。速度不能靠悄悄牺牲质量换来，部件在使用者更改前保持钉扎。"
+      firstPrinciples:
+        lead: "让 Agent 拥有一套专用推理引擎时，最先耗掉的往往不是 Kernel，而是请求处理、内存管理和清理。即便这些底座已经备好，Kernel 也只对一块 GPU 和一个模型最快，而速度又常常靠质量漂移换来。"
+        constraints:
+          - title: "硬约束 1：从零拼引擎时，请求、内存与清理会先吃掉开发时间，优化还没开始"
+            detail: "一套能服务的引擎必须先处理请求生命周期、设备内存和退出清理。若每个新模型都让 Agent 重写这些底座，真正决定速度的策略与 Kernel 会被推迟。官方说明把这件事写成：无聊但必要的部分已经建好，Agent 才能进入让引擎变快的工作。"
+            designResponse: "第二泳道 Pinned Library 把 Core Runtime 单独列出：requests、schedule、API 对每个模型相同。模型与 GPU 相关的部分放进 Strategy Plugins 与 Kernel Templates。Agent Assembly 因此从预检和选插件开始，而不是从空仓库重写服务器。"
+          - title: "硬约束 2：一份通用 Kernel 实现不可能在每块 GPU、每个模型上都最快"
+            detail: "官方写明：A kernel is only ever fastest for one GPU and one model。若把同一份 Kernel 二进制或同一组启动参数假设到处最优，换卡或换模型后，测到的可能只是未调优实现，而不是这块机器上的上限。路由文档还写明，Kernel tuning、decisions record 与 compiled kernels 属于测过它们的那块 GPU。"
+            designResponse: "Kernel Templates 以共享核心发布，再在目标机器上 crit kernels sweep。第三泳道 Tune Kernels 明确写 build for this GPU，并把测得的选择记下来供下次启动复现。Route Serving 按 GPU 保存路由；换卡需要 port，再重新认证，而不是默默沿用另一块卡上的调优。"
+          - title: "硬约束 3：速度通常要花掉一些质量，若不先写下预算，优化会悄悄换掉对照检查点"
+            detail: "量化、近似 Kernel 或更快的读路径都可能让输出偏离所选检查点。若质量门槛事后再定，或者优化过程中途更换对照模型，就无法判断一次加速是真快了，还是答案已经不是原来那个模型。部件若不被钉扎，后续复现和消融也会失去基准。"
+            designResponse: "左列 Quality Contract 在构建开始前选择 speed 或 preserve，以及 relaxed 或 strict。Eval Certification 用 perplexity ratio、mean KL、p99 KL 对照检查点；超预算的构建不合格。Pinned Parts 在使用者主动更改前保持不变。图中写明：do not move the checkpoint。"
+        takeaway: "因此这张图必须先画质量合同，再画可钉扎的插件与 Kernel 库，然后才让 Agent 组装候选，并用 Eval 决定能否封成路由。少了质量预算，内环会把漂移当成加速；少了按机器调优的模板，专用引擎只是换了一层皮的通用实现；少了 digest 路由，第二个模型会改写第一个模型已经认证过的字节。"
+      loops:
+        - name: "Loop 1 · Candidate Inner（单候选组装与认证）"
+          order: "1阶内环"
+          tone: "blue"
+          path: "Select Plugins → Tune Kernels → Candidate Package → Eval speed/quality → Keep or reject"
+          whyNeeded: "若候选不经过 Eval 就留下，Agent 可以凭一次看起来更快的构建替换引擎。质量漂移、错误插件组合或未在本机调过的 Kernel，都会被当成进步。"
+          detail: "蓝色内环评估的是一份已经打好的候选包。Agent 先按槽位选择模型插件与策略插件，加载器会拒绝未填、重复或未声明的槽位；再在本机 GPU 上构建并调优 Kernel，把选择记入 decisions record。候选包进入 crit-eval：对照检查点测 decode/prefill，并在引擎提供 scoring call 时测量质量。图中写明：A faster candidate that drifts past the budget does not qualify。未过门禁的构建沿回箭头回到 Agent Assembly，钉扎的检查点保持不变。一次候选跑通只说明这套插件能加载，并不自动等于已经认证。"
+        - name: "Loop 2 · Quality Outer（质量合同驱动的构建外环）"
+          order: "2阶外环"
+          tone: "orange"
+          path: "Quality Contract → candidate search → certify → seal route → agent may add the next model"
+          whyNeeded: "若没有外环，工程师只能手选一套插件碰运气。策略之间会互相影响，单次开关无法说明该留下哪一组。但外环本身也不能放宽使用者事先写下的质量预算。"
+          detail: "橙色外环从左列合同开始。使用者选定 speed 或 preserve、relaxed 或 strict 之后，Agent 在候选预算内反复组装、测量、消融。crit run ablate 可以关掉单个插件，看它对当前模型与 GPU 到底贡献了多少。认证通过后，候选被封成路由；Agent 仍可继续调优、修复或接入下一个模型。官方案例给出过一次模型接入的时间与费用量级，但不能外推到所有模型。外环改的是引擎组成与调优，不改写对照检查点，也不把未认证构建挂到 crit serve 上。"
+        - name: "Loop · Route Growth（按 digest 增加模型）"
+          order: "跨任务复用"
+          tone: "purple"
+          path: "Certified package → seal route digest → add model as new route → old route digests stay"
+          whyNeeded: "若新增模型时改写了共享插件的已钉扎字节，先前路由的认证会一起失效。多模型服务若靠“顺便升级旧引擎”，使用者就无法再复现原来那条路由的测量。"
+          detail: "紫色环处理的是引擎变大，而不是单次候选变快。通过认证的包被封成 route：插件、调优、设置与 digest 一起保存，文件在 pool 里按哈希只存一份。新增模型只增加一条 route 和它需要的 pool 文件，并比较其他路由的 digest，拒绝会改写旧路由的合并。升级是另一次候选，不是静默替换。同一模型在另一块 GPU 上要另存路由，先 port 再重新 sweep 与认证。这样跨任务留下的是可复核的引擎组成，而不是一份不断被后来模型改写的服务器。"
+      zones:
+        - title: "泳道 1 · Quality Contract（质量与精确度合同）"
+          badge: "先定预算"
+          detail: "左列收集 Checkpoint · GPU、Quality Mode、Exactness 与 crit fit / run create。输入包括 Hugging Face 或 GGUF 检查点、NVIDIA GPU probe、上下文与内存余量。speed 模式只挡住坏掉的引擎，preserve 要求贴近检查点；relaxed 要求同一请求得到同一输出，strict 还要求一个 token 无论被读还是被写都得到相同比特。crit fit 给出的是设备上限，文档写明是 bound，不是 forecast。这一泳道决定后面 Eval 用哪把尺子，也决定 Agent 被允许花掉多少质量。"
+        - title: "泳道 2 · Pinned Library（钉扎的运行时与积木）"
+          badge: "可复用底座"
+          detail: "第二列是 Core Runtime、Strategy Plugins、Kernel Templates 与 Pinned Parts。Core 负责请求、调度与 API，每个模型共用。策略插件按 slot 声明 provides / needs，每个插件自带测试，消融可以单独关掉。Kernel 以模板发布，只在目标 GPU 与模型上最快。Pinned Parts 在使用者更改前保持原样，digest 指向测过的那些字节。没有这层钉扎，后面的组装即使成功，也无法回答“现在跑的还是不是当初认证的那一套”。"
+        - title: "泳道 3 · Agent Assembly（预检、选插件、调 Kernel）"
+          badge: "候选生成"
+          detail: "第三列从 Preflight · Recon 开始：先用库的默认插件在该检查点上跑一遍，暴露工具链或几何问题，并记录 chat template 等冻结字段。Select Plugins 装上模型插件与所需槽位，加载器拒绝不合法组合。Tune Kernels 为本机 GPU 构建并记录计时选择。Candidate Package 收齐 plugins、tuning 与 settings，占用一个候选预算名额。这一泳道输出的是待测构建，必须再经过右侧 Eval 才能留下。"
+        - title: "泳道 4 · Eval Certification（速度、质量与消融）"
+          badge: "认证门禁"
+          detail: "第四列包含 crit-eval Reference、Speed · Quality、Ablate · A/B 与 Certify or Reject。Reference 先在检查点上给质量文本打分，并可读出 GPU 物理上限。Speed · Quality 把 decode/prefill 与上限对照；若引擎不提供 scoring call，结果会标成 SPEED ONLY，更快但更差的改动可能看起来像胜利。Ablate 关掉单个插件测量贡献。Certify or Reject 执行合同：超预算即不合格，并且不移动对照检查点。"
+        - title: "泳道 5 · Route Serving（封路由与统一服务）"
+          badge: "交付运行"
+          detail: "最右列是 Seal Route、crit serve、Add Model 与 Owned Engine。Seal Route 保存插件、调优与 digest，pool 按哈希存放文件。crit serve 在同一地址后挂多条路由，请求用模型名挑选路由；未点名则走默认路由，没有对应路由就返回 404，而不是拿另一个模型作答。Add Model 只增加路由，旧 digest 保持不变。Owned Engine 表示交付的是使用者可继续让 Agent 调优的引擎，而不是给 vLLM 打的补丁。路由节省的是“每个模型一台服务器”，文档写明它并不让两个模型同时驻留计算。"
+      endToEndRun:
+        scenario: "使用者把一份 Hugging Face 检查点交给编码 Agent，要求在本机 NVIDIA GPU 上按 crit 流程构建专用引擎：质量模式用默认 speed，精确度用 relaxed，候选通过 Eval 后封成路由，再由 crit serve 对外服务。"
+        steps:
+          - step: "1"
+            actor: "Quality Contract"
+            action: "先写下检查点、目标 GPU、上下文与质量合同。默认 speed 只排除坏掉的引擎，relaxed 要求同一请求输出稳定。crit fit 给出设备上限，run create 冻结候选预算。这一步决定后面 Eval 用哪组 KL / 困惑度尺子。"
+          - step: "2"
+            actor: "Pinned Library 与 Agent Assembly"
+            action: "Core 运行时保持共用。Agent 做 preflight 与 recon，选择模型插件和策略插件，再在本机 GPU 上构建、sweep Kernel，并打出候选包。加载器若发现槽位不合法，构建在进入 Eval 之前就会被拒绝。"
+          - step: "3"
+            actor: "Eval Certification"
+            action: "crit-eval 用检查点参考测量速度，并在有 scoring call 时测量质量。必要时 ablate 单个插件。若速度上升但漂移超出预算，候选被拒绝，回到组装泳道，对照检查点不动。"
+          - step: "4"
+            actor: "Loop 1 继续或留下"
+            action: "未过门禁的候选继续改插件或 Kernel 再测。通过认证的候选才离开蓝色内环。一次更快但标成 SPEED ONLY 的结果，不能单独当成质量合格。"
+          - step: "5"
+            actor: "Route Serving"
+            action: "通过的包被封成带 digest 的路由，文件进入 pool。crit serve 按请求中的模型名加载对应路由。此时引擎可以对外服务，部件仍保持钉扎。"
+          - step: "6"
+            actor: "Route Growth"
+            action: "若再接入下一个模型，只新增路由并核对旧 digest 未被改写。升级旧路由要走新的候选与认证，而不是直接替换已测字节。换 GPU 则先 port，再在新卡上重新调优和认证。"
   coreIdea:
     problem: 让 Agent 从零拼出可用推理引擎时，请求处理、内存管理和清理会先吃掉大量时间，优化还没开始。缺少可复用策略、按机器调过的 Kernel 模板和统一服务层时，每个新模型都像重新做一遍引擎。
     insight: crit 提供 Agent 可组装的推理工具包：策略是带测试的插件，Kernel 以共享核心的模板形式按本机 GPU 与模型调优，多个引擎以路由方式挂在同一服务地址后。使用者先规定相对检查点的质量预算，超预算的构建不合格。
@@ -2057,6 +2288,83 @@ projects:
       to: n3
       label: 未过设备验收则回退
       detail: 目标设备上的精度或延迟未达标时，回退该构建并继续演进引擎或 Kernel，而不是把未验收版本写入支持矩阵。
+  architectureDiagram:
+    kind: custom-svg
+    image: arch/apxinf.svg
+    caption: ApxInf 定制架构图按五条泳道展开边缘负载、Policy 适配层、apxinf-model、设备后端与设备验收，并画出推理内环、模型移植外环和来自 EvoEngine 的上游接入。
+    sourceLabel: 基于 ApxInf 官方文档重绘（infinigence/ApxInf：README 分层 API、doc/model-layer-architecture.md、doc/porting-workflow.md）
+    sourceUrl: https://github.com/infinigence/ApxInf
+    walkthrough:
+      overview: "从左到右读五条泳道：Edge Workload 固定模型家族、设备与精度；Policy Adapter 按 L3/L2/L1 把观测变成模型输入并还原动作；apxinf-model 负责检查点布局、VLA/LLM 运行时与精度选择；Device Backends 启动 CUDA 等后端 Kernel；Device Acceptance 做对照参考的一致性、延迟与任务评估，通过后才写入支持矩阵。蓝色虚线是 Loop 1 推理内环，橙色虚线是 Loop 2 模型移植外环，左下紫色框是接收 EvoEngine 上游 PR 后仍要在目标设备复测的接入环。ApxInf 是可运行的边缘引擎，不是数据中心多租户服务栈。"
+      firstPrinciples:
+        lead: "具身与边缘推理要在 Jetson 一类设备上稳定跑 VLA/WAM，通用云端框架往往过重。即便引擎本身够轻，观测合同、模型执行和设备 Kernel 若缠在一层里，Agent 移植新模型时既难定位错误，也难判断一次加速是否只对当前精度档成立。"
+        constraints:
+          - title: "硬约束 1：边缘设备的内存、功耗与算子集合装不下为数据中心准备的通用服务栈"
+            detail: "Jetson Thor/Orin、Xavier 与桌面 RTX 4090 的计算能力和内存预算差得很远。VLA 还要在单请求里吃进多路相机、状态与语言，再吐出动作块。若直接搬来面向多租户、多模型的云端引擎，设备侧会先被运行时体积和未用抽象拖住。官方把 embodied AI 标成最高优先级，首发路径就是 Jetson 上的 PI0.5。"
+            designResponse: "左列 Edge Workload 先固定 Model Family、Device Target 与 Precision Path。支持矩阵只列出已验证组合，未列出的模型需要另行适配。最右列交付的是 Edge Runtime，图中写明 not multi-tenant cloud。引擎按设备构建，CUDA 架构在部署机器上编译，而不是假设一份通用二进制到处可跑。"
+          - title: "硬约束 2：机器人观测合同、模型前向和设备 Kernel 必须分层，否则移植时无法判断错在哪一层"
+            detail: "原始相机帧要缩放、提示要变成 token、动作要反归一化；这些是 Policy 的责任。模型层拥有结构、权重布局、调度与缓存，但不拥有原始设备 Kernel。后端 crate 不得反向依赖模型概念。若三层缠在一起，Agent 改一处 Kernel 可能 silently 改掉状态键或归一化，错误会表现成“动作不对”，却很难归因。"
+            designResponse: "第二泳道把 L3 服务、L2 AutoPolicy 与 L1 ModelRunner 分开：L2 吃原始 observation，L1 只吃已缩放帧并返回归一化动作。第三泳道 apxinf-model 声明自己 does not own raw kernels。第四泳道由 native adapters 启动 L0 kernels，apxinf-core 只提供 tensors、devices 与 sampling 合同。依赖只向下流。"
+          - title: "硬约束 3：精度档和设备后端会改变数值路径，实验室里跑通一次不等于可以写进支持矩阵"
+            detail: "BF16 是默认路径；FP8 静态量化面向 Thor，Orin 没有 FP8 Tensor Core；INT8 动态量化面向 Orin 与 Ada。FP8 还需要校准文件。上游 EvoEngine 沙箱里验证过的改动，进入 ApxInf 后仍可能因为设备、精度或服务包装而表现不同。审核中的 PR 更不能记成已经合入。"
+            designResponse: "左列 Precision Path 按设备选择 BF16/FP8/INT8，需要时走 calibration。右列 Parity Gate 对照参考实现，Latency · Task Eval 在目标设备上测 P50，适用时再跑 LIBERO。Publish Matrix 只接收通过验收的 model × device × dtype。紫色 Upstream Intake 写明 OPEN PRs are not merged wins，并且 Still retest on the target device。"
+        takeaway: "因此这张图必须拆成五段：先冻结边缘负载与精度，再用 Policy 守住观测合同，用模型层守住前向与调度，用后端 Kernel 落到具体设备，最后用设备验收决定能否写入矩阵。少了分层，移植失败无法归因；少了按设备验收，边缘引擎会把一次本地跑通写成普遍支持。"
+      loops:
+        - name: "Loop 1 · Infer Inner（单请求推理内环）"
+          order: "仿真闭环"
+          tone: "blue"
+          path: "Observation → Policy → model forward → backend kernels → actions / tokens"
+          whyNeeded: "若跳过 Policy 或后端，直接把模型输出当成可部署动作，缩放、归一化和设备 Kernel 错误会被藏起来。一次 infer 成功也不等于该组合已经可以写进支持矩阵。"
+          detail: "蓝色内环跑的是一条已经选定模型、设备与精度的请求。L2 Policy 读取原始观测，完成缩放、tokenize、归一化，再交给模型层；VLA 走 VlaRuntime 产出动作块，LLM/VLM 走 LlmTrait 产出 token。模型层选择合法精度与融合路径，必要时捕获并回放 CUDA graph，然后由后端 Kernel 执行。动作或 token 回到调用方。图中写明：A successful infer is not yet a published matrix row。内环回答的是“这一条请求在当前构建上怎样跑完”，验收与发布仍在右侧泳道。"
+        - name: "Loop 2 · Model Port Outer（移植与演进外环）"
+          order: "2阶外环"
+          tone: "orange"
+          path: "Define port → implement family → parity + latency → publish matrix or return to kernels"
+          whyNeeded: "若没有移植外环，新模型只能靠手工一次性接入，失败后也没有固定的证据路径。缺 Kernel 时若继续改模型层，会把后端缺口误当成网络结构问题。"
+          detail: "橙色外环对应官方 model-port-workflow。开始前先记录模型变体、参考仓库与不可变 revision、检查点、目标硬件与精度、正确性容差和性能目标。Agent 按模型层架构实现 family，缺 Kernel 时转到 adding-new-kernels，再回到原证据重放。验收要求实现与独立验证证据一致：对照参考实现的一致性、目标设备延迟，以及适用时的任务评估。未通过则回到模型或 Kernel 继续改；通过后才更新支持矩阵。外环交付的是可部署的模型-设备组合，不是一次口头移植完成。"
+        - name: "Loop · Upstream Intake（接收上游优化）"
+          order: "跨任务复用"
+          tone: "purple"
+          path: "EvoEngine verified change → ApxInf PR → target-device retest → matrix update only after local acceptance"
+          whyNeeded: "若把沙箱胜利直接写成 ApxInf 已支持，设备侧精度、服务包装或未合入状态都会被跳过。下游引擎会把审核中的优化宣传成已经发布的能力。"
+          detail: "紫色环连接上游优化工场与本仓库。EvoEngine 在最小沙箱里验证过的改动，可以 PR 形式进入 ApxInf；本目录已核验 #283、#284 仍为 OPEN。接入后仍要在目标设备上复测正确性与延迟，通过后才更新支持矩阵。ApxInf 自己并不提供完整 RSI 搜索 harness，它消费的是上游验证结论，同时保留本仓库的模型/设备验收。这样跨项目复用的是“可审查的候选优化”，而不是自动合入。"
+      zones:
+        - title: "泳道 1 · Edge Workload（模型、设备与精度）"
+          badge: "部署约束"
+          detail: "左列收集 Model Family、Device Target、Precision Path 与 Support Matrix。优先 VLA/WAM，公开支持 PI0.5、GR00T、SmolVLA 等，VLM 与 Decision 是并列类别。设备覆盖 Jetson Thor/Orin、Xavier 与 RTX 4090 等；构建时按可见 GPU 编译对应架构。精度默认 BF16，FP8 面向 Thor 且需要校准，INT8 面向 Orin/Ada。Support Matrix 是使用者判断能否直接部署的依据，未列出的组合不能假装已经验收。"
+        - title: "泳道 2 · Policy Adapter（观测合同与分层 API）"
+          badge: "应用边界"
+          detail: "第二列是对外 API 的三层壳。L3 提供 OpenPI websocket 或可选 LLM HTTP 服务，客户端键名必须声明。L2 AutoPolicy 接收原始 observation，完成 resize、tokenize、读取 norm_stats 并反归一化。L1 ModelRunner 只接收已缩放帧，返回归一化动作块，前后处理由调用方负责。Robot / App Contract 特别标出 image keys 与 state key：错误的相机键通常第一次推理就会失败，错误的状态键却可能静默读错。这一层不实现 Kernel，但决定模型看到的输入是否还是机器人真正送出的观测。"
+        - title: "泳道 3 · apxinf-model（模型执行层）"
+          badge: "前向与调度"
+          detail: "第三列对应模型层文档。Checkpoint Layout 解释权重、配置与 tokenizer，并放到设备权重布局。VlaRuntime 负责观测到动作，LlmTrait 负责自回归 token；Decision 模型另有 decide 协议。Precision Select 在合法量化与融合路径中选择，并管理 CUDA graph 捕获。Family Runner 区分 Model 前向、ModelRunner 执行所有权与权重。文档写明：模型层不拥有原始设备 Kernel，也不拥有 Policy 级提示与动作合同。"
+        - title: "泳道 4 · Device Backends（设备 Kernel 与核心合同）"
+          badge: "硬件落地"
+          detail: "第四列把执行落到具体后端。CUDA 是一等路径，公开验证架构包括 Thor sm_110、Orin sm_87 与 RTX 4090 sm_89。L0 Kernels 由 native adapters 选择并启动，仓库强调 Agent 优化的 CUDA Kernel。Other Backends 包括 HIP、Hygon、MetaX 以及可选的 Apple Metal/MLX。apxinf-core 提供 tensors、devices、backend 与 sampling 合同；后端不得导入模型概念。这一泳道输出的是设备上的计算结果，必须再回到模型层与 Policy 才能变成动作或文本。"
+        - title: "泳道 5 · Device Acceptance（一致性、延迟与发布）"
+          badge: "设备门禁"
+          detail: "最右列是 Parity Gate、Latency · Task Eval、Publish Matrix 与 Edge Runtime。移植工作流要求对照参考实现，并事先写下容差。延迟按目标设备测量，公开表格给出 warmup 后的 P50；VLA 在适用时还要跑 LIBERO 一类任务评估。只有通过的 model × device × dtype 才能进入发布矩阵。Edge Runtime 是设备上可运行的引擎，不是数据中心多租户框架。未通过的构建留在外环继续改，而不是先写进矩阵再解释。"
+      endToEndRun:
+        scenario: "把 PI0.5 部署到 Jetson AGX Thor、精度选 BF16：先确认支持矩阵与设备，再经 AutoPolicy 跑通观测到动作，对照参考实现并测量延迟，通过后才作为该设备上的可运行引擎交付。"
+        steps:
+          - step: "1"
+            actor: "Edge Workload"
+            action: "确认 PI0.5 在支持矩阵中，目标设备是 Jetson AGX Thor，精度走 BF16 默认路径。构建在部署机器上进行，以匹配 sm_110。若改走 FP8，还要准备 calibration，且该路径按文档面向 Thor。"
+          - step: "2"
+            actor: "Policy Adapter"
+            action: "用 AutoPolicy 加载检查点，声明 image keys、state key 与 prompt key。原始相机帧和状态进入 L2，完成缩放、tokenize 与归一化；需要更底层控制时再降到 L1 ModelRunner。"
+          - step: "3"
+            actor: "apxinf-model"
+            action: "模型层解释检查点，按 PI0.5 的 VlaRuntime 准备调度、缓存与精度路径。首次推理可捕获 CUDA graph，后续请求回放。模型层把计算交给后端，而不自己启动任意 Kernel。"
+          - step: "4"
+            actor: "Device Backends"
+            action: "CUDA 后端通过 native adapters 启动对应 L0 kernels，在 Thor 上执行视觉、语言与流匹配动作头。核心层只提供张量与设备合同。这一步产出归一化动作，再由 Policy 反归一化。"
+          - step: "5"
+            actor: "Device Acceptance"
+            action: "对照参考实现检查动作一致性，并在 Thor 上测量稳态延迟。适用时用 LIBERO 协议看任务成功率。未过一致性或延迟目标，构建回到移植外环，不写入矩阵。"
+          - step: "6"
+            actor: "Publish 与 Upstream Intake"
+            action: "通过验收后，该模型-设备-精度组合进入支持矩阵，作为边缘运行时交付。若优化来自 EvoEngine PR，仍须等本仓库复测；审核中的 PR 保持 OPEN，不把上游沙箱数字直接写成 ApxInf 已发布成绩。"
   coreIdea:
     problem: 具身智能与边缘设备需要在 Jetson 等硬件上稳定运行 VLA/WAM 模型，通用云端推理框架往往过重，也缺少面向 Agent 开发的演进流程。边缘侧还要同时兼顾精度档位、能耗与设备后端差异。
     insight: ApxInf 用 Rust 实现面向 Agent 时代的边缘推理引擎，优先具身智能模型，并作为 EvoEngine 等优化框架的下游落地目标。它本身是可运行引擎，优化可以来自仓库内演进，也可以接收上游沙箱验证过的改动。
@@ -2172,6 +2480,83 @@ projects:
       to: n3
       label: 未明显胜出则丢弃
       detail: 检查失败或同机对照没有明确优势时，候选构建被丢弃，合成会话继续改引擎直到出现可发布版本。
+  architectureDiagram:
+    kind: custom-svg
+    image: arch/jitengine.svg
+    caption: JITEngine 定制架构图按五条泳道展开 Mac 与模型约束、SkySynth 合成会话、专用运行时、同机验收与按芯片内存发布的本地服务，并画出解码内环、合成外环和安装匹配。
+    sourceLabel: 基于 JITEngine 官方文档重绘（skydiscover-ai/jitengine README、引擎 DETAILS 与 Sky Lab 博客 Your Mac Deserves Its Own LLM Engine）
+    sourceUrl: https://github.com/skydiscover-ai/jitengine
+    walkthrough:
+      overview: "从左到右读五条泳道：Mac · Model Spec 固定芯片、统一内存预算、模型是否装得下以及钉扎的检查点 revision；SkySynth Session 让编码 Agent 改引擎、跑测试，并在同一会话里与当前最佳构建对打；Specialized Runtime 走 MLX/Metal、专家缓存、量化与投机解码；Same-Mac Verify 要求全部检查通过，部分构建还要位级一致，加速比只在同一台 Mac 上成立；Publish · Serve 发布按机器选型的引擎，install.sh 拉起本地 OpenAI/Anthropic 接口。蓝色虚线是发布后的解码内环，橙色虚线是合成外环，左下紫色框按芯片与内存选择已发布构建。合成发生在构建期，运行期不再改写引擎。"
+      firstPrinciples:
+        lead: "Mac 上的本地解码同时受统一内存预算、SSD 带宽和具体芯片限制。同一模型在 24 GB 与 48 GB 机器上，权重能不能放下、专家要不要换页、投机检查贵不贵，答案都不一样。一份通用本地服务器很难在每一种组合上都最快。"
+        constraints:
+          - title: "硬约束 1：统一内存要同时留给 macOS、权重、KV 与专家缓存，模型大小一旦超过预算，瓶颈立刻从计算变成换页"
+            detail: "Apple 硅上 CPU 与 GPU 共享内存，系统和其他应用也要占用。博客写明：24 GB M2 上他们把引擎预算设在约 18 GiB，给 macOS 留出空间；48 GB M4 Pro 上预算最高约 40 GB。Qwen3.6 在两台机器上都放得下，Flash-Next 则两台都放不下，必须把专家在内存与 SSD 之间调度。若忽略预算，通用服务器要么装不下，要么把时间耗在等待缺页上。"
+            designResponse: "左列先写 Chip · Memory 与 Model Fit：同一模型按 Mac 给出不同构建。运行时用 Expert Cache 保住热专家，未命中再从 SSD 读取。install.sh 在可用内存不足时降低预算，更多从 SSD 读专家；公开说明称速度下降，但测试中输出保持不变。预算是任务约束，不是事后再调的装饰参数。"
+          - title: "硬约束 2：同一模型在不同 Mac 上的第一瓶颈不同，优化必须对着这一台机器的剖析结果"
+            detail: "博客把各引擎的第一限制分开写：有的要先把更多模型装进预算，有的要避免 GPU 空等 SSD 或路由结果，有的要把内存带宽跑满，有的只在检查成本足够低时才做投机。Flash-Next 在 M4 Pro 上，早期剖析显示 CPU 等待路由结果会占掉大量每 token 时间；同一模型在 M2 上则更受更小预算和更慢 SSD 限制。若把 M4 Pro 上的策略原样搬到 M2，可能既不快，也不再是当初测过的那条路径。"
+            designResponse: "左列 Bottleneck First 把 fit more of the model、keep GPU from waiting、speculate only if cheap 并列成合成前要先看清的约束。第三泳道按引擎选择专家驻留、量化 Kernel 与是否启用 MTP。发布集合为同一模型准备不同 Mac 构建，而不是一份到处运行的服务器。"
+          - title: "硬约束 3：合成过程若只看速度、不看检查与同机对照，Agent 可能交付更快但已经不是原来那个模型的引擎"
+            detail: "编码 Agent 改引擎时，可能靠跳过计算、改采样或污染基准来抬 tok/s。不同 Mac、不同对照服务器上的加速比也不能互相搬运。若没有“全部检查通过 + 同会话明显胜出”的保留规则，合成外环会把噪声或作弊当成进步。"
+            designResponse: "第二泳道 Keep or Discard 要求全部检查通过，并且 head-to-head 以明确优势击败当前最佳。部分运行由独立 Auditor 查找基准作弊，并把覆盖缺口写成新测试。第四泳道 Bit Identity 记录：Flash-Next 在 M4 Pro 上保留的构建与初版输出位级一致。Same-Mac Baseline 写明 compare only on that Mac，公开加速比不能外推到其他硬件。"
+        takeaway: "因此这张图必须先冻结 Mac 与模型约束，再让 SkySynth 会话在同机对照里爬升，把胜出构建做成专用运行时，最后按芯片与内存发布。少了预算与瓶颈分析，合成只是在错误的机器模型上加速；少了检查与同机对照，更快的构建可能已经偏离原输出；少了安装匹配，使用者会把另一台 Mac 上的数字当成自己这台的承诺。"
+      loops:
+        - name: "Loop 1 · Decode Inner（发布后的本地解码）"
+          order: "仿真闭环"
+          tone: "blue"
+          path: "Token step → expert cache / SSD → Metal kernels → next token"
+          whyNeeded: "若发布后仍把通用服务器的抽象留在热路径上，专用构建的专家驻留、量化与投机策略发挥不出来。解码内环若在运行期继续改引擎，已发布构建的位级承诺也会失效。"
+          detail: "蓝色内环是引擎发布之后的服务路径，不再包含 Agent 改代码。每一步解码要读取该 token 用到的权重和到目前为止的 KV 历史；MoE 模型只激活被路由选中的专家。热专家留在统一内存缓存里，未命中则从 SSD 读入，再由 Metal/MLX Kernel 计算。预算被调低时，更多专家改走 SSD，公开测试称输出保持不变。投机路径只在预算允许时打开，错误草稿只浪费额外位置，文档强调 exact by default 的构建要保持与逐步解码相同的输出。内环回答“这台 Mac 上这一构建怎样吐出下一个 token”，不负责再合成新引擎。"
+        - name: "Loop 2 · Synthesis Outer（同机会话合成）"
+          order: "2阶外环"
+          tone: "orange"
+          path: "Mac/model spec → agent edit → checks + head-to-head → keep best → next build"
+          whyNeeded: "若没有合成外环，仓库里只会留下手写通用服务器。若保留规则只看一次速度、不看检查和明显优势，噪声波动和基准作弊都会被发布成“更快的引擎”。"
+          detail: "橙色外环发生在构建期。SkySynth 会话里，编码 Agent 编辑引擎、运行测试，并在同一会话、同一台 Mac 上与当前最佳构建对打。只有通过全部检查、并且以明确优势胜出的构建才会留下；增益不够单独胜出的改动，可以合并后再试。部分运行由审计 Agent 查找作弊。Flash-Next 在 M4 Pro 上的公开爬升图记录了保留与丢弃的构建，最终发布构建相对初版输出位级一致。外环的产物是可安装的专用引擎，不是数据中心集群配置。博客写明这些引擎由 SkySynth 在现成编码 Agent 上建成，JITEngine 仓库发布的是合成结果与安装体验。"
+        - name: "Loop · Install Match（按芯片与内存选型）"
+          order: "跨任务复用"
+          tone: "purple"
+          path: "Published engine set → install.sh selects build by chip and memory → local serve"
+          whyNeeded: "若安装时不按机器选型，24 GB 机器可能拿到为 48 GB 准备的专家驻留策略，或者反过来浪费已经测过的更快构建。跨任务记忆若只保存一个“最快引擎”，会把不同 Mac 上的测量混成一个数字。"
+          detail: "紫色环把已发布引擎集当成跨运行记忆。仓库公开七个构建，覆盖 Qwen3.6、Flash-Next、Flint 与 Qwen3-1.7B 等在 M2 / M4 Pro 上的组合。install.sh 按芯片与内存选择在他们两台 Mac 上测得更快的构建，并下载钉扎 revision 的模型；若 Hugging Face 缓存已有该 revision，就复用本地文件。可用内存不足时降低预算。选型之后进入本地服务，运行期不再改写引擎。若要为新模型或新机器再合成，应回到 SkyDiscover / SkySynth，而不是让已发布引擎在线改自己。"
+      zones:
+        - title: "泳道 1 · Mac · Model Spec（机器与模型约束）"
+          badge: "合成输入"
+          detail: "左列收集 Chip · Memory、Model Fit、Bottleneck First 与 Pinned Checkpoint。公开测量机器是 24 GB M2 与 48 GB M4 Pro，统一内存预算要给 macOS 留空。Model Fit 判断权重能否放进预算，MoE 专家是否必须 SSD 换页。Bottleneck First 要求先看清这台机器上的第一限制，再决定装更多专家、减少 GPU 等待，还是只在检查便宜时投机。Pinned Checkpoint 使用测量时的 Hugging Face revision。这一泳道决定后面合成会话优化的是哪一条机器-模型路径。"
+        - title: "泳道 2 · SkySynth Session（改引擎、对打、审计）"
+          badge: "构建期搜索"
+          detail: "第二列是合成会话。Coding Agent 编辑引擎源码并在每轮构建后跑测试。Head-to-Head 在同一会话、同一台 Mac 上对照当前最佳构建，要求明确优势。Keep or Discard 规定：检查失败或没有明显胜出就丢弃；较小增益可以合并后再试。Auditor Agent 在部分运行中查找基准作弊，并把发现的覆盖缺口写成新测试。这一泳道的输出是候选构建，必须再经过右侧同机验收才能进入发布集。"
+        - title: "泳道 3 · Specialized Runtime（按机器定制的执行路径）"
+          badge: "专用引擎"
+          detail: "第三列是发布后真正跑解码的引擎。MLX / Metal Path 走 Apple 统一内存，自定义 Kernel 在加载时对照库存 MLX 检查，失败则回退。Expert Cache 把热专家留在内存，未命中走 SSD。Quant · MTP 覆盖 3-bit、4-bit、int4 等公开构建，并在预算允许时启用精确投机。Decode Step 同时读取权重与 KV 历史，一台引擎只服务一个模型。这些策略绑定具体芯片与内存，不能从一台 Mac 的构建直接抄到另一台。"
+        - title: "泳道 4 · Same-Mac Verify（检查、位级与同机基线）"
+          badge: "验收门禁"
+          detail: "第四列包含 All Checks、Bit Identity、Same-Mac Baseline 与 Held-out Prompts。单元测试、Metal 测试与端到端测试必须通过，失败构建丢弃。Flash-Next 在 M4 Pro 上保留的构建与初版输出位级一致，端到端测试还核对 greedy 输出哈希。Same-Mac Baseline 要求对照服务器也在同一台 Mac 上测量，加速比不得外推。博客还写到：引擎在一组打分提示上调优，同时报告未见过的 held-out 提示，以检查增益能否带过去。"
+        - title: "泳道 5 · Publish · Serve（发布、安装与本地接口）"
+          badge: "本地交付"
+          detail: "最右列是 Seven Engines、install.sh、Local APIs 与 Local Agents。公开集合覆盖多种模型与两档 Mac。安装脚本按芯片与内存选择构建，必要时降低内存预算。发布后的引擎在本机 8080 端口提供 OpenAI 与 Anthropic 兼容接口，并可拉起 Claude Code、Codex 等本地 Agent。运行期是普通本地服务，不再改写引擎。它不是数据中心多卡引擎，也不覆盖 NVIDIA/AMD 服务集群。"
+      endToEndRun:
+        scenario: "以公开的 Qwen3.8-Flash-Next 在 48 GB M4 Pro、约 40 GB 内存预算上的合成为例：模型放不进统一内存，合成会话围绕专家驻留与同机对打爬升，通过检查后发布，再由安装脚本在同类 Mac 上拉起本地服务。"
+        steps:
+          - step: "1"
+            actor: "Mac · Model Spec"
+            action: "固定 48 GB M4 Pro、内存预算和 Flash-Next 检查点 revision。确认模型体积超过预算，第一瓶颈是专家能否留在内存、GPU 会不会空等 SSD 与路由结果，而不是先假设一份通用服务器已经够快。"
+          - step: "2"
+            actor: "SkySynth Session"
+            action: "编码 Agent 编辑引擎并跑测试。每一构建在同一会话里与当前最佳对打；只有全部检查通过且明显更快的构建留下。审计若发现基准作弊或测试缺口，就把缺口补成新测试。"
+          - step: "3"
+            actor: "Specialized Runtime"
+            action: "胜出方向落实为这台机器上的执行策略：热专家驻留、未命中读 SSD、紧凑专家槽、预算允许时的精确 MTP 等。自定义 Kernel 加载时对照库存实现，失败则回退。此时得到的是候选运行时，还不是已发布引擎。"
+          - step: "4"
+            actor: "Same-Mac Verify"
+            action: "再跑全部检查，并核对比特级输出是否仍与初版一致。速度只和同一台 Mac 上的对照服务器比。未通过检查或没有明显优势的构建丢弃，合成外环继续。"
+          - step: "5"
+            actor: "Publish · Serve"
+            action: "通过验收的构建进入七引擎发布集。install.sh 若检测到同类芯片与内存，就选择该构建并准备钉扎模型。引擎在本机端口提供兼容 API，运行期不再改代码。"
+          - step: "6"
+            actor: "Decode Inner 与边界"
+            action: "本地请求进入解码内环：按预算使用专家缓存或 SSD，再生成后续 token。公开材料给出该 Mac 上相对同机对照服务器的加速比，例如 README 所写最高约 2.72×，但这些数字不能外推到其他 Mac 或数据中心 GPU。若换模型或换机器，应重新合成或改选对应构建。"
   coreIdea:
     problem: Mac 上的通用本地服务器要兼顾多种模型，难以吃满统一内存和具体芯片带宽。同一模型在 24 GB 与 48 GB 机器上的最优专家驻留、量化与投机策略也不同，一份通用实现很难同时最快。
     insight: JITEngine 收集由 SkyDiscover 按模型与 Apple Silicon 即时合成的专用服务引擎。编码 Agent 改引擎、跑测试，并在同一会话里与当前最优构建对打；只有通过全部检查并以明确优势胜出的构建才会发布。
