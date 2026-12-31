@@ -17,11 +17,19 @@ const WEB_DATA_PATH = resolve(ROOT, "web/src/data/projects.generated.json");
 const LAYER_ORDER = ["L4", "L3A", "L3B", "L2", "L1"];
 
 const LAYER_HEADINGS = {
-  L4: "L4 · 推理服务与系统优化",
-  L3A: "L3A · 现有推理引擎优化",
-  L3B: "L3B · 专用推理引擎自主生成",
-  L2: "L2 · 算子优化（Kernel）",
-  L1: "L1 · 推理评测系统",
+  L4: "L3 · 服务系统层（推理服务与系统自主优化）",
+  L3A: "L2 · 推理引擎层 · 路线 A（现有推理引擎自主优化）",
+  L3B: "L2 · 推理引擎层 · 路线 B（专用推理引擎自主生成）",
+  L2: "L1 · 算子层（Kernel 自主优化）",
+  L1: "跨层独立评测与比较",
+};
+
+const LAYER_INTROS = {
+  L4: "集群调度、服务编排、PD 分离与系统配置仿真，覆盖在线推理服务与 RL 训推协同。",
+  L3A: "围绕 vLLM、SGLang、CANN 等主流框架做插件开发，或把优化结果作为 PR 提交上游。",
+  L3B: "针对特定模型与硬件，跳过通用框架开销，自动合成专用推理引擎。",
+  L2: "CUDA、Triton、HIP 与 AscendC 底层算子的自动生成、融合与性能压榨。",
+  L1: "以硬件性能上限（SOL）、同预算公平对比、正确性检查与防作弊验证，作为全栈裁判。",
 };
 
 async function readJsonIfExists(path) {
@@ -120,42 +128,97 @@ function renderReadme(doc, projects, metricsDoc) {
     ? metricsDoc.generatedAt.replace("T", " ").replace(/\.\d+Z$/, " UTC")
     : "尚未同步";
 
+  const issueForm = `${repo}/issues/new?template=submit-project.yml`;
+  const syncBadge = `${repo}/actions/workflows/daily-sync.yml/badge.svg`;
+  const syncUrl = `${repo}/actions/workflows/daily-sync.yml`;
+
   const lines = [];
-  lines.push("# Awesome AI Infer RSI");
+  lines.push("# AI Infer RSI 技术全景");
   lines.push("");
-  lines.push("> AI Inference Recursive Self-Improvement（AI 推理递归自我改进）中文开源精选：把推理服务、引擎、算子与评测连成可自我进化的闭环。");
+  lines.push(
+    [
+      `[![在线交互全景站](https://img.shields.io/badge/${encodeURIComponent("在线交互全景站")}-GitHub%20Pages-0b6bcb)](${pages})`,
+      `[![收录项目数](https://img.shields.io/badge/${encodeURIComponent("收录项目")}-${projects.length}-1f6feb)](#分类项目)`,
+      `[![License](https://img.shields.io/badge/License-${encodeURIComponent("各项目自有")}-6e7781)](#许可)`,
+      `[![自动同步状态](${syncBadge})](${syncUrl})`,
+    ].join(" "),
+  );
   lines.push("");
-  lines.push(`- 交互式网站：[${pages}](${pages})`);
-  lines.push(`- 源仓库：[${repo}](${repo})`);
-  lines.push(`- 项目数量：**${projects.length}**（已核验）`);
-  lines.push(`- 指标同步：${generatedAt}`);
+  lines.push(
+    "AI Infer RSI（AI Inference Recursive Self-Improvement，AI 推理递归自我改进）收录可核验的开源项目，把推理服务、引擎、算子与跨层评测连成可对照的技术全景。系统优化盯住推理性能与质量；递归改进则要求优化器在新任务上继续变强。",
+  );
   lines.push("");
-  lines.push("![AI Infer RSI 四层闭环架构](assets/architecture.png)");
+  lines.push("> 「系统优化关注推理性能与质量，递归改进关注优化器在新任务上的表现。」");
   lines.push("");
-  lines.push("本仓库同时提供 **GitHub Awesome 列表** 与 **可交互静态站点**。所有条目以 [`data/projects.yaml`](data/projects.yaml) 为单一事实来源；Stars 与上游 PR 状态由 GitHub Actions 每日同步。");
+  lines.push(
+    `本仓库同时提供 **GitHub Awesome 列表** 与 **[在线交互全景站](${pages})**。条目以 [\`data/projects.yaml\`](data/projects.yaml) 为单一事实来源；Stars 与上游 PR 状态由 GitHub Actions 每日同步（最近一次：${generatedAt}）。源仓库：[${repo}](${repo})。`,
+  );
   lines.push("");
-  lines.push("## 什么是 AI Infer RSI");
+  lines.push("![AI Infer RSI 技术全景图](assets/architecture.png)");
   lines.push("");
-  lines.push("AI Infer RSI 指推理基础设施在真实负载反馈下的递归自我改进：系统先 Profiling 与诊断，再沉淀记忆与知识，随后搜索/进化优化策略，最后连 Harness 本身也可以被改进。评测层把加速结果送回上层，形成闭环。");
+  lines.push("## 全景架构解读");
   lines.push("");
-  lines.push("## 四层架构");
+  lines.push(
+    "全景图左侧是 **三层推理优化栈 + 跨层独立评测**，右侧是贯穿全栈的 **RSI 共性技术体系**。每一层都在真实负载上改进推理系统；右侧闭环再把这些经验沉淀下来，用来改进优化器本身。",
+  );
   lines.push("");
-  lines.push("| 层级 | 名称 | 角色 |");
+  lines.push("### 三层推理优化栈 + 跨层独立评测");
+  lines.push("");
+  lines.push("| 层级 | 名称 | 关注点 |");
   lines.push("| --- | --- | --- |");
-  lines.push("| **L4** | 服务系统层 | 在线调度、资源编排、生产推理服务与 RL 训推基础设施 |");
-  lines.push("| **L3A** | 推理引擎层 · 路线 A | 优化现有引擎（vLLM / SGLang / CANN 等），存量演进 |");
-  lines.push("| **L3B** | 推理引擎层 · 路线 B | 针对模型与硬件自主生成专用推理引擎 |");
-  lines.push("| **L2** | 算子层 | Kernel / Triton / AscendC 等底层算子的自动设计与进化 |");
-  lines.push("| **L1** | 评测验证层 | 正确性门禁、保留集、Speed-of-Light 与端到端服务基准 |");
+  lines.push("| **L3** | 服务系统层 | 推理服务与系统自主优化：集群调度、服务编排、PD 分离与系统配置仿真，覆盖在线推理服务与 RL 训推协同。 |");
+  lines.push("| **L2** | 推理引擎层 | 双路线并进。**路线 A · 现有推理引擎自主优化**：围绕 vLLM、SGLang、CANN 等主流框架做插件开发或向上游提交 PR。**路线 B · 专用推理引擎自主生成**：针对特定模型与硬件，跳过通用框架开销，自动合成专用推理引擎。 |");
+  lines.push("| **L1** | 算子层 | Kernel 自主优化：CUDA、Triton、HIP 与 AscendC 底层算子的自动生成、融合与性能压榨。 |");
+  lines.push("| **跨层** | 独立评测与比较 | 以硬件性能上限（SOL）、同预算公平对比、正确性检查与防作弊验证作为全栈裁判。 |");
   lines.push("");
-  lines.push("右侧闭环为 **RSI 自进化引擎**：`STAGE 01 Profiling 与反馈诊断` → `STAGE 02 Memory 与知识沉淀` → `STAGE 03 搜索与进化策略` → `STAGE 04 Harness 自我进化`，由 L1 评测反馈自底向上回流到 L2 / L3 / L4。");
+  lines.push("### RSI 共性技术体系：双闭环");
   lines.push("");
-  lines.push("网站首页提供 16:9 交互架构图，可点击项目节点查看五要素详情卡片，并导出 SVG / 高清 PNG。");
+  lines.push("右侧把优化过程拆成两个闭环。一阶闭环改进推理系统本身；二阶闭环改进优化器，并用相同预算在新任务上验证改进是否成立。");
+  lines.push("");
+  lines.push("**闭环一 · 推理系统自主优化闭环（1 阶）**");
+  lines.push("");
+  lines.push("1. **Profiling 与瓶颈诊断**：定位瓶颈，估算优化收益。");
+  lines.push("2. **Agent 规划与任务编排**：拆解任务，协调多个智能体。");
+  lines.push("3. **搜索算法与进化策略**：生成候选方案，择优迭代。");
+  lines.push("4. **内部评测与验收**：验证正确性与性能，按需回退。");
+  lines.push("");
+  lines.push("**闭环二 · 优化器自我改进闭环（2 阶）**");
+  lines.push("");
+  lines.push("5. **Memory 与知识积累**：积累专家知识，跨任务复用经验。");
+  lines.push("6. **Harness 自我进化**：改进工具、技能与工作流。");
+  lines.push("7. **递归自我改进**：让新一代优化器继续改进自身。核心准绳是 **用相同预算在新任务上验证改进**。");
+  lines.push("");
+  lines.push(
+    `在线全景站提供可点击的项目节点、五要素详情卡片，以及按硬件、引擎与已合入上游 PR 筛选的目录：[${pages}](${pages})。`,
+  );
+  lines.push("");
+  lines.push("## 为什么值得关注");
+  lines.push("");
+  lines.push(
+    "推理成本、时延与输出质量已经决定大模型能否稳定上线。越来越多的工作开始让 Agent 自己做 Profiling、改引擎、写 Kernel，再把结果送回评测。本仓库把分散在论文、开源仓库与上游引擎中的项目收成一张可对照的全景图，便于按层级、硬件生态和已合入 PR 做选型。",
+  );
+  lines.push("");
+  lines.push("## 选型与收录标准");
+  lines.push("");
+  lines.push("收录遵循可核验、可对照、可追踪的原则：");
+  lines.push("");
+  lines.push("1. **只收录可核验开源仓库**：仓库链接、论文与上游 PR 必须能公开打开。");
+  lines.push("2. **明确标注硬件生态与适配引擎**：硬件标签覆盖 `NVIDIA`、`AMD`、`华为昇腾`、`Apple`、`国产加速卡` 与 `跨平台`；引擎标签覆盖 `vLLM`、`SGLang`、`PyTorch`、`FlashInfer`、`Megatron-LM` 与 `CANN`。");
+  lines.push("3. **重点追踪已合入上游的真实 PR**：表格中的上游 PR 徽章来自公开 GitHub 记录，并由每日同步刷新状态。");
+  lines.push("4. **通过 GitHub Actions 每日自动同步仓库活跃状态**：Stars、归档状态与 PR 状态会更新。纯口号项目，以及已归档停更的死链，不进入列表。");
+  lines.push("");
+  lines.push("选型时可先看全景图定位层级，再在对应表格里比较机构、Stars、维护状态与已合入上游 PR。需要交互筛选时，请使用在线全景站。");
+  lines.push("");
+  lines.push("## 分类项目");
+  lines.push("");
+  lines.push("下列表格按全景图层级排列。项目名链到开源仓库；上游 PR 列给出已核验的公开链接与当前状态。");
   lines.push("");
 
   for (const layer of LAYER_ORDER) {
     const group = projects.filter((p) => p.layer === layer);
-    lines.push(`## ${LAYER_HEADINGS[layer]}`);
+    lines.push(`### ${LAYER_HEADINGS[layer]}`);
+    lines.push("");
+    lines.push(LAYER_INTROS[layer]);
     lines.push("");
     lines.push("| 项目 | 机构 | 定位 | Stars | 状态 | 上游 PR |");
     lines.push("| --- | --- | --- | ---: | --- | --- |");
@@ -168,11 +231,13 @@ function renderReadme(doc, projects, metricsDoc) {
     lines.push("");
   }
 
-  lines.push("## 硬件与引擎覆盖");
+  lines.push("## 使用与共建指南");
   lines.push("");
-  lines.push("筛选维度与站点一致：硬件标签包括 `NVIDIA`、`AMD`、`华为昇腾`、`Apple`、`国产加速卡`、`跨平台`；引擎标签包括 `vLLM`、`SGLang`、`PyTorch`、`FlashInfer`、`Megatron-LM`、`CANN`。");
+  lines.push(`- 交互浏览与筛选：打开 [在线交互全景站](${pages})，可按层级、硬件、引擎和已合入上游 PR 查看项目。`);
+  lines.push("- 贡献流程：阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。新增项目或补充上游 PR 时，只改 `data/projects.yaml`，再运行生成脚本。");
+  lines.push(`- 结构化提交：使用 [提交项目 / 上游 PR](${issueForm}) Issue 表单，维护者核验后写入目录。`);
   lines.push("");
-  lines.push("## 本地开发");
+  lines.push("本地生成 README 与站点数据：");
   lines.push("");
   lines.push("```bash");
   lines.push("npm install");
@@ -183,10 +248,6 @@ function renderReadme(doc, projects, metricsDoc) {
   lines.push("```");
   lines.push("");
   lines.push("站点使用 Vite `base: \"/awesome-ai-infer-rsi/\"`，以便 GitHub Pages 正确解析静态资源。前端数据来自构建期打包的 `web/src/data/projects.generated.json`，运行时不再请求 GitHub API。");
-  lines.push("");
-  lines.push("## 贡献");
-  lines.push("");
-  lines.push("欢迎补充经过核验的项目或上游 PR。请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)，或使用 [提交项目 / 上游 PR](.github/ISSUE_TEMPLATE/submit-project.yml) Issue 表单。");
   lines.push("");
   lines.push("核心约定：");
   lines.push("");
