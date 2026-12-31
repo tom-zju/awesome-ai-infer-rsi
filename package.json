@@ -1,0 +1,19 @@
+{
+  "name": "awesome-ai-infer-rsi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI Inference Recursive Self-Improvement (AI Infer RSI) 开源项目中文精选与交互式站点",
+  "type": "module",
+  "scripts": {
+    "sync": "node scripts/sync_metrics.mjs",
+    "generate": "node scripts/generate_readme.mjs",
+    "build:web": "npm run build --prefix web",
+    "dev:web": "npm run dev --prefix web"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "yaml": "^2.7.0"
+  }
+}

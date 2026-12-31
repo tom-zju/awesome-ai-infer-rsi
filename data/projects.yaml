@@ -1,0 +1,496 @@
+# AI Infer RSI 单一事实来源（Single Source of Truth）
+# 所有站点页面与 README 均由此文件生成。新增项目或上游 PR 请只改这里。
+# layer: L4 | L3A | L3B | L2 | L1
+
+meta:
+  title: Awesome AI Infer RSI
+  titleZh: AI 推理递归自我改进开源精选
+  repo: https://github.com/tom-zju/awesome-ai-infer-rsi
+  pages: https://tom-zju.github.io/awesome-ai-infer-rsi/
+  description: 面向 AI Inference Recursive Self-Improvement（AI Infer RSI）的中文开源项目枢纽：覆盖推理服务系统、现有引擎优化、专用引擎生成、算子进化与评测验证。
+
+layers:
+  - id: L4
+    label: L4 服务系统层
+    shortLabel: L4
+    title: 推理服务与系统优化
+    filterLabel: L4
+  - id: L3A
+    label: L3 推理引擎层 · 路线 A
+    shortLabel: L3A
+    title: 现有推理引擎优化（存量演进）
+    filterLabel: L3 现有引擎
+  - id: L3B
+    label: L3 推理引擎层 · 路线 B
+    shortLabel: L3B
+    title: 专用推理引擎自主生成
+    filterLabel: L3 专用生成
+  - id: L2
+    label: L2 算子层
+    shortLabel: L2
+    title: 算子优化（Kernel）
+    filterLabel: L2 算子优化
+  - id: L1
+    label: L1 评测验证层
+    shortLabel: L1
+    title: 推理评测系统
+    filterLabel: L1 评测验证
+
+projects:
+  # ---------- L4 · 推理服务与系统优化 ----------
+  - id: evolving-infra
+    name: EvolvingInfra
+    tag: MIT-HAN-Lab
+    layer: L4
+    layerLabel: L4 服务系统层
+    org: MIT-HAN-Lab
+    positioning: 面向多智能体推理负载的在线自适应服务系统框架。
+    mechanism: 根据在线 Agent 请求模式与工作负载特征动态演化调度与资源配置策略，提升长上下文与多轮调用效率。
+    ecosystem: 现代 LLM Agent 推理服务栈与多卡 GPU 集群。
+    hardware: ["NVIDIA"]
+    engines: []
+    results: GitHub 472 Star，MIT-HAN-Lab 代表性推理基础设施项目。
+    repoUrl: https://github.com/mit-han-lab/EvolvingInfra
+    repoLabel: mit-han-lab/EvolvingInfra
+    statusNote: 持续维护（2026-12 更新）
+
+  - id: redrsi-serve
+    name: RedRSI-Serve
+    tag: 小红书 · 推理服务
+    layer: L4
+    layerLabel: L4 服务系统层
+    org: 小红书（RAI Studio）
+    positioning: 面向生产环境 LLM/VLM 推理服务的多智能体 Infra RSI 系统。
+    mechanism: 采用「多领域专家并行求解内环 + 元进化外环」双环架构，配合多级原地热更新运行时，持续演进服务优化补丁。
+    ecosystem: 覆盖 SGLang、vLLM、vLLM-Ascend，以及华为昇腾、昆仑芯 P800、平头哥 PPU 等国产加速器。
+    hardware: ["NVIDIA", "华为昇腾", "国产加速卡"]
+    engines: ["vLLM", "SGLang"]
+    results: 论文 arXiv 2612.18163，以可复用补丁形式发布跨芯片生产优化方案。
+    repoUrl: https://github.com/redai-studio/RedRSI-Serve
+    repoLabel: redai-studio/RedRSI-Serve
+    statusNote: Apache-2.0 · 活跃维护
+
+  - id: redrsi-rl
+    name: RedRSI-RL
+    tag: 小红书 · RL 训推
+    layer: L4
+    layerLabel: L4 服务系统层
+    org: 小红书（RAI Studio）
+    positioning: 面向后训练与 RL 基础设施（含 SGLang Rollout 推理采样）的递归自我改进框架。
+    mechanism: 采用记忆驱动的自进化多智能体工作流与引擎内热调优（in-engine hot-tuning），在运行中作业内直接测试候选算子与配置，避免 34%–86% 的冷重启开销。
+    ecosystem: 耦合 Megatron-LM 分布式训练、SGLang Rollout 推理采样、Ray 异步编排与在线权重同步。
+    hardware: ["NVIDIA"]
+    engines: ["SGLang", "Megatron-LM"]
+    results: 论文 arXiv 2612.18215；8×H800 生产 RL（DAPO）达 1.34×（46.8% Train MFU），Clip-Cov 达 1.53×，Inkling-2-Mini 吞吐达 3.18×。
+    repoUrl: https://github.com/redai-studio/RedRSI-RL
+    repoLabel: redai-studio/RedRSI-RL
+    statusNote: Apache-2.0 · 活跃维护
+
+  - id: aisimulate
+    name: AISimulate
+    tag: NVIDIA Dynamo
+    layer: L4
+    layerLabel: L4 服务系统层
+    org: NVIDIA（AI Dynamo）
+    positioning: AIConfigurator 的继任项目，用于大规模推理部署的仿真建模与并行配置优化。
+    mechanism: 通过系统级性能仿真评估不同并行切分、批处理与分离式部署（PD 分离）策略，自动搜索最优服务配置。
+    ecosystem: NVIDIA Dynamo 推理服务生态与 NVIDIA GPU 集群。
+    hardware: ["NVIDIA"]
+    engines: []
+    results: 官方已将 AIConfigurator 转为仅维护状态，新特性全面迁移至 AISimulate。
+    repoUrl: https://github.com/ai-dynamo/aisimulate
+    repoLabel: ai-dynamo/aisimulate
+    statusNote: 活跃维护（2026-12 更新）
+
+  # ---------- L3A · 现有推理引擎优化 ----------
+  - id: hyperloom
+    name: Hyperloom
+    tag: AMD
+    layer: L3A
+    layerLabel: L3 现有引擎优化
+    org: AMD AGI
+    positioning: 端到端自动优化现有主流推理引擎的多智能体 Harness。
+    mechanism: 先对真实负载做 Profiling 定位瓶颈，再并行搜索框架层与算子层优化，端到端验收通过的方案自动沉淀至 recipe 知识库。
+    ecosystem: 支持 vLLM、SGLang、xDiT；主要面向 AMD Instinct 与 Radeon GPU。
+    hardware: ["AMD"]
+    engines: ["vLLM", "SGLang"]
+    results: README 称已向 vLLM 与 SGLang 合入 62 项优化（已核验 sglang#41071、vllm#58539 均已合并）。
+    repoUrl: https://github.com/AMD-AGI/Hyperloom
+    repoLabel: AMD-AGI/Hyperloom
+    statusNote: 高频维护（2026-12 更新）
+    upstreamPrs:
+      - label: sglang#41071
+        url: https://github.com/sgl-project/sglang/pull/41071
+        status: MERGED
+      - label: vllm#58539
+        url: https://github.com/vllm-project/vllm/pull/58539
+        status: MERGED
+
+  - id: inferrsi
+    name: InferRSI
+    tag: 多硬件双环
+    layer: L3A
+    layerLabel: L3 现有引擎优化
+    org: InferMatrixLab
+    positioning: 通用型跨硬件推理优化 RSI 引擎。
+    mechanism: 外环驱动 Agent 剖析负载、改写代码并按固定协议对比基线与质量；内环通过开关知识库做对照实验，量化验证优化器本身是否变强。
+    ecosystem: 覆盖 CUDA、ROCm、华为昇腾 Ascend 与 Apple MLX，兼容 vLLM-Omni 等引擎。
+    hardware: ["NVIDIA", "AMD", "华为昇腾", "Apple"]
+    engines: ["vLLM"]
+    results: 多条 vLLM-Omni 上游优化 PR 已核验合并（如 #9827、#8729），与华为 openJiuwen 有联合实践。
+    repoUrl: https://github.com/InferMatrixLab/InferRSI
+    repoLabel: InferMatrixLab/InferRSI
+    statusNote: 高频维护（2026-12 更新）
+    upstreamPrs:
+      - label: vllm-omni#9827
+        url: https://github.com/vllm-project/vllm-omni/pull/9827
+        status: MERGED
+      - label: vllm-omni#8729
+        url: https://github.com/vllm-project/vllm-omni/pull/8729
+        status: MERGED
+
+  - id: geak-v5
+    name: GEAK V5
+    tag: AMD
+    layer: L3A
+    layerLabel: L3 现有引擎优化
+    org: AMD AGI
+    positioning: 从请求调度到关键路径 Kernel 的全栈 LLM 服务自进化优化系统。
+    mechanism: 由持久化规划器 Brain 驱动动态优化循环，该循环本身基于历史 campaign 递归自我改进，仅保留在同等预算保留负载上胜出的版本。
+    ecosystem: AMD Instinct GPU 与主流开源 LLM 推理服务栈。
+    hardware: ["AMD"]
+    engines: []
+    results: 实现调度策略与底层算子协同调优，并内置 Kernel Wiki 知识沉淀。
+    repoUrl: https://github.com/AMD-AGI/GEAK
+    repoLabel: AMD-AGI/GEAK
+    statusNote: 活跃维护（2026-12 更新）
+
+  - id: researchboost-agent
+    name: ResearchBoost-Agent
+    tag: 北京大学
+    layer: L3A
+    layerLabel: L3 现有引擎优化
+    org: 北京大学 DAGroup
+    positioning: 面向 AI 训练与推理代码的自主剖析、优化与严格验收 Agent。
+    mechanism: 在只读沙箱内循环执行 Profile、改代码、测速，并由冻结哈希校验的裁判（frozen judge）执行结构、位级或 3-sigma 统计等价性门禁。
+    ecosystem: 支持 NVIDIA Hopper/Blackwell GPU 与华为昇腾 910C，覆盖 SGLang、Megatron 及多模态训练/推理引擎。
+    hardware: ["NVIDIA", "华为昇腾"]
+    engines: ["SGLang", "Megatron-LM"]
+    results: 在 17–21 个真实负载实现最高 9.59× 加速；优化已合入 LLaVA-OneVision-2.5 上游并落地 RBA-MAGI-2 推理引擎。
+    repoUrl: https://github.com/DAGroup-PKU/ResearchBoost-Agent
+    repoLabel: DAGroup-PKU/ResearchBoost-Agent
+    statusNote: 活跃维护（2026-12 更新）
+
+  - id: evoinfer
+    name: EvoInfer
+    tag: 无问芯穹
+    layer: L3A
+    layerLabel: L3 现有引擎优化
+    org: 无问芯穹（EvoInf）
+    positioning: 面向 vLLM 与 SGLang 的插件化端到端自动优化参考框架。
+    mechanism: 覆盖负载采集、Profiling、分层算子调优、插件集成与 A/B 验收，优化成果以插件形式热接入，无需修改上游引擎源码。
+    ecosystem: vLLM、SGLang 及无问芯穹 EvoInf 开源社区生态。
+    hardware: ["NVIDIA"]
+    engines: ["vLLM", "SGLang"]
+    results: 2026 年 12 月随 EvoInf 社区首批开源，已提供完整插件式交付流程。
+    repoUrl: https://github.com/infinigence/EvoInf-EvoInfer
+    repoLabel: infinigence/EvoInf-EvoInfer
+    statusNote: 早期活跃（v0.0.1）
+
+  - id: cannbot
+    name: CANNBot
+    tag: 华为昇腾
+    layer: L3A
+    layerLabel: L3 现有引擎优化
+    org: 华为 CANN 社区
+    positioning: 昇腾 NPU 的官方 Infra 智能体层，覆盖算子开发、模型迁移与推理优化。
+    mechanism: 通过插件化多智能体工作流（如 model-infer-optimize 与 cake 算子进化插件）自动完成算子生成、性能调优与精度验证。
+    ecosystem: 华为昇腾 Ascend NPU，支持 AscendC、PyPTO、TileLang、Triton。
+    hardware: ["华为昇腾"]
+    engines: ["CANN"]
+    results: GitCode 1376 Star，昇腾生态核心开源智能体基础设施。
+    repoUrl: https://gitcode.com/cann/cannbot
+    repoLabel: gitcode.com/cann/cannbot
+    statusNote: CANN Open License 2.0 · 活跃
+
+  # ---------- L3B · 专用推理引擎自主生成 ----------
+  - id: skydiscover
+    name: SkyDiscover / SkySynth
+    tag: UC Berkeley
+    layer: L3B
+    layerLabel: L3 专用引擎生成
+    org: UC Berkeley SkyDiscover
+    positioning: 集通用进化发现（EvoX）、系统优化（SkyOpt）与专用引擎合成（SkySynth）于一体的开源平台。
+    mechanism: 结合双环元进化搜索与快速代理评估器校准机制，针对目标工作负载直接合成定制化高性能推理引擎。
+    ecosystem: 跨系统与推理引擎生态，同一仓库集成 SkySynth、SkyOpt、EvoX。
+    hardware: ["NVIDIA", "跨平台"]
+    engines: ["vLLM", "SGLang"]
+    results: GitHub 808 Star；官方博客报道合成的专用引擎吞吐最高可达 vLLM/SGLang 的 2.2×。
+    repoUrl: https://github.com/skydiscover-ai/skydiscover
+    repoLabel: skydiscover-ai/skydiscover
+    statusNote: Apache-2.0 · 活跃维护
+
+  - id: evoengine
+    name: EvoEngine
+    tag: 无问芯穹
+    layer: L3B
+    layerLabel: L3 专用引擎生成
+    org: 无问芯穹（EvoInf）
+    positioning: 论文名 EngineTailor，面向单模型与单设备的最小完整推理引擎沙箱优化框架。
+    mechanism: 把特定模型、硬件与负载隔离在最小化完整引擎沙箱中供编码 Agent 自由重构，由独立只读验证器对照参考实现做端到端验收。
+    ecosystem: 可独立发布为专用引擎，也可向上游 vLLM、SGLang、ApxInf 反向合入优化。
+    hardware: ["NVIDIA", "跨平台"]
+    engines: ["vLLM", "SGLang"]
+    results: 已向 ApxInf 提交上游优化 PR（#283、#284 处于审核中）。
+    repoUrl: https://github.com/infinigence/EvoInf-EvoEngine
+    repoLabel: infinigence/EvoInf-EvoEngine
+    statusNote: 活跃维护（2026-12 更新）
+    upstreamPrs:
+      - label: ApxInf#283
+        url: https://github.com/infinigence/ApxInf/pull/283
+        status: OPEN
+      - label: ApxInf#284
+        url: https://github.com/infinigence/ApxInf/pull/284
+        status: OPEN
+
+  - id: crit
+    name: crit
+    tag: crit-labs
+    layer: L3B
+    layerLabel: L3 专用引擎生成
+    org: crit-labs
+    positioning: 面向 Agent 为指定 GPU 与 LLM 构建高性能专用推理引擎的工具包。
+    mechanism: 提供可复用推理策略插件、按机器特性调优的 Kernel 模板以及多引擎统一服务层，降低 Agent 从零组装引擎的门槛。
+    ecosystem: NVIDIA GPU 与主流开源大语言模型。
+    hardware: ["NVIDIA"]
+    engines: []
+    results: 近期高频更新，形成模块化引擎合成与统一服务脚手架。
+    repoUrl: https://github.com/crit-labs/crit
+    repoLabel: crit-labs/crit
+    statusNote: 活跃维护（2026-12 更新）
+
+  - id: apxinf
+    name: ApxInf
+    tag: 无问芯穹
+    layer: L3B
+    layerLabel: L3 专用引擎生成
+    org: 无问芯穹
+    positioning: 基于 Rust、面向具身智能与边缘设备的 Agent 友好型专用推理引擎。
+    mechanism: 强调 Agent 化开发与自动演进流程，同时作为 EvoEngine 等引擎生成/优化框架的下游落地目标引擎。
+    ecosystem: Rust 推理运行时，面向边缘端与具身智能硬件场景。
+    hardware: ["跨平台"]
+    engines: []
+    results: GitHub 173 Star，社区迭代频繁。
+    repoUrl: https://github.com/infinigence/ApxInf
+    repoLabel: infinigence/ApxInf
+    statusNote: 活跃维护（2026-12 更新）
+
+  - id: jitengine
+    name: JITEngine
+    tag: Apple Silicon
+    layer: L3B
+    layerLabel: L3 专用引擎生成
+    org: UC Berkeley SkyDiscover
+    positioning: 面向特定模型与本地硬件即时生成专用 LLM 服务引擎的实验集合。
+    mechanism: 针对单一模型结构与本地芯片内存带宽特性，跳过通用框架冗余抽象，直接合成专用推理执行代码。
+    ecosystem: 目前聚焦 Apple Silicon Mac（统一内存架构）。
+    hardware: ["Apple"]
+    engines: []
+    results: 展示了终端设备上「按模型即时合成专用引擎」的可行路线。
+    repoUrl: https://github.com/skydiscover-ai/jitengine
+    repoLabel: skydiscover-ai/jitengine
+    statusNote: 维护中（2026-11 更新）
+
+  # ---------- L2 · 算子优化（Kernel） ----------
+  - id: kda
+    name: KDA
+    tag: NVIDIA
+    layer: L2
+    layerLabel: L2 算子层
+    org: NVIDIA NVlabs（联合 MIT-HAN-Lab）
+    positioning: Kernel Design Agents，大规模并行自主优化 CUDA 算子的标杆框架。
+    mechanism: 调度多个编码 Agent 并行改写真实负载 CUDA Kernel，由隔离的 judge 自动校验数值正确性与实测加速比，配合 KernelWiki 沉淀经验。
+    ecosystem: NVIDIA Hopper / Blackwell GPU（CUDA），支持 SGLang、FlashInfer 等负载。
+    hardware: ["NVIDIA"]
+    engines: ["SGLang", "FlashInfer"]
+    results: GitHub 1992 Star；拿下 Muse Spark Open Kernel Challenge 服务赛道冠军（8×H200 达原生 SGLang 4.42×）与 MLSys 2026 多赛道佳绩。
+    repoUrl: https://github.com/NVlabs/kda
+    repoLabel: NVlabs/kda
+    statusNote: Apache-2.0 · 活跃维护
+
+  - id: forgekernel
+    name: ForgeKernel
+    tag: OpenBMB
+    layer: L2
+    layerLabel: L2 算子层
+    org: OpenBMB
+    positioning: 具备课程学习与跨算子知识库的自进化 GPU/NPU Kernel Agent。
+    mechanism: 从参考算子出发剖析架构并生成分阶段优化课程，每轮通过验收的算子自动成为下一轮基线，硬件探测确认的规律沉淀至跨算子知识库。
+    ecosystem: 同时支持 NVIDIA GPU（CUDA/Triton）与华为昇腾 NPU（Ascend A3 / 950DT）。
+    hardware: ["NVIDIA", "华为昇腾"]
+    engines: ["FlashInfer", "CANN"]
+    results: README 称在 NVIDIA SOL-ExecBench 的 FlashInfer-Bench 榜单与华为 CANN-Bench 双双取得第 1。
+    repoUrl: https://github.com/OpenBMB/ForgeKernel
+    repoLabel: OpenBMB/ForgeKernel
+    statusNote: Apache-2.0 · 维护中
+
+  - id: evokernel
+    name: EvoKernel
+    tag: 无问芯穹
+    layer: L2
+    layerLabel: L2 算子层
+    org: 无问芯穹（EvoInf）
+    positioning: 隔离工作区驱动、支持跨任务共享记忆的编码 Agent 算子优化框架。
+    mechanism: 每次实验在隔离环境与真实 GPU 上实测与 Profiling，由 Python 工作流编排下一步任务分配、上下文供给与停止条件。
+    ecosystem: NVIDIA GPU 与 SOL-ExecBench 等标准算子基准。
+    hardware: ["NVIDIA"]
+    engines: []
+    results: 2026 年 12 月随 EvoInf 社区开源，聚焦可复现的算子自进化工作流。
+    repoUrl: https://github.com/infinigence/EvoInf-EvoKernel
+    repoLabel: infinigence/EvoInf-EvoKernel
+    statusNote: 早期活跃（2026-12 开源）
+
+  - id: cake2
+    name: CAKE2
+    tag: 华为昇腾
+    layer: L2
+    layerLabel: L2 算子层
+    org: 华为 CANN 社区
+    positioning: Collaborative Agent Kernel Evolution 2，面向昇腾 NPU 的协作进化算子生成插件。
+    mechanism: 从算子规格描述一路自动生成 AscendC 实现并完成精度与性能评估，提供 cake、cake-evo、cake-partial 三种进化式多变体并行优化 Agent。
+    ecosystem: 华为昇腾 Ascend NPU，作为 CANNBot 社区插件分发。
+    hardware: ["华为昇腾"]
+    engines: ["CANN"]
+    results: 对应论文 CANNBot-CAKE（arXiv 2610.31034），昇腾生态主力算子进化方案。
+    repoUrl: https://gitcode.com/cann/cannbot/tree/master/plugins-community/collaborative-agent-kernel-evolution
+    repoLabel: gitcode.com/cann/cannbot · CAKE2
+    statusNote: 活跃维护（2026-12 更新）
+
+  - id: kernelagent
+    name: KernelAgent
+    tag: Meta PyTorch
+    layer: L2
+    layerLabel: L2 算子层
+    org: Meta PyTorch
+    positioning: 将 PyTorch 程序自动转为高性能 Triton Kernel 的硬件引导多智能体系统。
+    mechanism: 先完成 PyTorch 到 Triton 的正确性翻译与校验，再基于真实 GPU 硬件指标由多智能体协同迭代融合与访存优化。
+    ecosystem: PyTorch 与 Triton 生态，适配 NVIDIA GPU。
+    hardware: ["NVIDIA"]
+    engines: ["PyTorch"]
+    results: GitHub 664 Star，获 PyTorch 官方博客重点介绍，围绕 KernelBench 工作负载验证。
+    repoUrl: https://github.com/meta-pytorch/KernelAgent
+    repoLabel: meta-pytorch/KernelAgent
+    statusNote: 维护放缓（2026-07 更新）
+
+  - id: ako4x
+    name: AKO4X
+    tag: Harness 自进化
+    layer: L2
+    layerLabel: L2 算子层
+    org: TongmingLAIC
+    positioning: 支持「改进改进者」的闭环多智能体算子优化系统。
+    mechanism: 按 campaign 多轮运行并跨轮积累归档；Mode 3 允许 Agent 每轮提出对自身模板与工具链（harness）的改动，经主控审核后直接采纳。
+    ecosystem: GPU Kernel 优化，覆盖 FlashInfer 等核心推理算子。
+    hardware: ["NVIDIA"]
+    engines: ["FlashInfer"]
+    results: README 称在 MLSys 2026 竞赛的 5 个算子上超过 FlashInfer 专家实现。
+    repoUrl: https://github.com/TongmingLAIC/AKO4X
+    repoLabel: TongmingLAIC/AKO4X
+    statusNote: 维护中（2026-09 更新）
+
+  # ---------- L1 · 推理评测系统 ----------
+  - id: openrsi-ai-infra-bench
+    name: OpenRSI AI Infra Bench
+    tag: OpenRSI
+    layer: L1
+    layerLabel: L1 评测验证层
+    org: OpenRSI Foundation
+    positioning: 面向多模态语音推理流水线的端到端基础设施优化基准。
+    mechanism: 要求编码 Agent 优化 SGLang-Omni 的 8 个 TTS/ASR 真实任务，由独立评估器在输出质量与延迟硬约束下验证吞吐提升。
+    ecosystem: SGLang-Omni 语音与多模态推理服务栈。
+    hardware: ["NVIDIA"]
+    engines: ["SGLang"]
+    results: README 称社区通过该基准已产生 14 个向上游提交的优化 PR。
+    repoUrl: https://github.com/OpenRSI-Foundation/OpenRSI-AI-Infra-Bench
+    repoLabel: OpenRSI-Foundation/OpenRSI-AI-Infra-Bench
+    statusNote: 活跃维护（2026-12 更新）
+
+  - id: inferencebench
+    name: InferenceBench
+    tag: 端到端服务
+    layer: L1
+    layerLabel: L1 评测验证层
+    org: AISA Group
+    positioning: 考察 Agent 从零部署并端到端优化 OpenAI 兼容推理服务的实战基准。
+    mechanism: 限定单张 H100 与 2 小时预算，从 Prefill 延迟、Decode 延迟、并发吞吐与综合指标四个维度自动化压测，检验真实端到端加速能力。
+    ecosystem: vLLM 等主流推理服务框架与 NVIDIA H100。
+    hardware: ["NVIDIA"]
+    engines: ["vLLM"]
+    results: 论文 arXiv 2607.20468，揭示 Agent 能超越默认配置但仍需在搜索效率上追赶系统调参。
+    repoUrl: https://github.com/aisa-group/InferenceBench
+    repoLabel: aisa-group/InferenceBench
+    statusNote: 活跃维护（2026-12 更新）
+
+  - id: agentkernelarena
+    name: AgentKernelArena
+    tag: AMD
+    layer: L1
+    layerLabel: L1 评测验证层
+    org: AMD AGI
+    positioning: 面向完整 Agent 算子工作流与泛化能力的大规模评测竞技场。
+    mechanism: 包含 196 个任务（HIP/Triton 优化与 PyTorch→HIP 翻译），重点使用 Agent 未见过的输入形状与配置做保留集测试，防止过拟合刷分。
+    ecosystem: AMD ROCm / HIP、Triton 与端到端推理算子负载。
+    hardware: ["AMD"]
+    engines: ["PyTorch"]
+    results: 论文 arXiv 2605.16819，AMD 生态核心 Agent 算子评测标准。
+    repoUrl: https://github.com/AMD-AGI/AgentKernelArena
+    repoLabel: AMD-AGI/AgentKernelArena
+    statusNote: 活跃维护（2026-12 更新）
+
+  - id: flashinfer-bench
+    name: FlashInfer Bench
+    tag: MLSys 2026
+    layer: L1
+    layerLabel: L1 评测验证层
+    org: FlashInfer 社区
+    positioning: 打通算子生成、标准化评测与生产部署的闭环基准框架。
+    mechanism: 基于真实服务轨迹数据集 FlashInfer-Trace，采用锁频裸机测速、DPS 无分配开销计时与一票否决式正确性门禁，并通过 apply() 无缝注入生产引擎。
+    ecosystem: NVIDIA Blackwell (B200) 与 SGLang、vLLM，涵盖 Fused MoE、Sparse Attention、GDN。
+    hardware: ["NVIDIA"]
+    engines: ["FlashInfer", "SGLang", "vLLM"]
+    results: MLSys 2026 官方 AI 算子生成大赛评测平台，已被 KDA、ForgeKernel 等广泛采用。
+    repoUrl: https://github.com/flashinfer-ai/flashinfer-bench
+    repoLabel: flashinfer-ai/flashinfer-bench
+    statusNote: 活跃维护 · MLSys 2026 官方
+
+  - id: hls
+    name: HLS
+    tag: UW / Stanford
+    layer: L1
+    layerLabel: L1 评测验证层
+    org: University of Washington / Stanford
+    positioning: Humanity's Last System，考验 Agent 从零构建推理引擎的超长周期极限基准。
+    mechanism: 给予最多 8 张 H200 与 36 小时预算，要求 Agent 独立写出完整推理引擎并在严格正确性约束下超越 vLLM 基线。
+    ecosystem: NVIDIA H200 多卡集群与大语言模型全栈推理。
+    hardware: ["NVIDIA"]
+    engines: ["vLLM"]
+    results: 代表从「局部算子优化」迈向「全系统从零合成」的前瞻性标尺。
+    repoUrl: https://github.com/humanityslastsystem/hls
+    repoLabel: humanityslastsystem/hls
+    statusNote: 较新基准（2026-11 更新）
+
+  - id: sol-execbench
+    name: SOL-ExecBench
+    tag: NVIDIA
+    layer: L1
+    layerLabel: L1 评测验证层
+    org: NVIDIA Research
+    positioning: 以硬件理论上限（Speed of Light）为核心标尺的 CUDA 算子评测基准。
+    mechanism: 覆盖 124 个模型的 235 个 CUDA 算子任务，不以软件基线相对倍数论英雄，而是直接度量算子距物理极限的差距并内置 reward hacking 检测。
+    ecosystem: NVIDIA GPU 与 CUDA 算子生态。
+    hardware: ["NVIDIA"]
+    engines: []
+    results: GitHub 362 Star，拥有公开榜单，已被 ForgeKernel、EvoKernel 等作为核心裁判。
+    repoUrl: https://github.com/nvidia/sol-execbench
+    repoLabel: nvidia/sol-execbench
+    statusNote: 活跃维护（2026-12 更新）
