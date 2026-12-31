@@ -938,6 +938,83 @@ projects:
       to: n3
       label: 未过噪声门则丢弃
       detail: 最终验收或分支测量未过噪声门、精度门或回归用例时，候选被丢弃，专家根据测量证据改下一轮，而不是凭口头加速保留。
+  architectureDiagram:
+    kind: official
+    image: arch/hyperloom.png
+    caption: Hyperloom 官方架构图按 Input、Prelude、Explore、Final+Close 四段展开，底部 Recipe knowledge base 用 warm start 与 written at close 把跨会话配方接成闭环。
+    sourceLabel: Hyperloom 官方架构图（AMD AGI / docs/images/Hyperloom_architecture.png）
+    sourceUrl: https://github.com/AMD-AGI/Hyperloom/blob/main/docs/images/Hyperloom_architecture.png
+    walkthrough:
+      overview: 从左到右读四列：Input 给出模型、框架与 AMD GPU 工作负载；Prelude 用 InferenceSuite 测基线与 profile，再经 Trace digest 和 Roofline 找出瓶颈与余量，并在有历史冠军时做 Recipe replay；Explore 里 Scheduler 托住 Judge 与各分支 Specialist，分别走 Framework optimization 与 Kernel optimization，再由 Toolbox and rule gate 测量、Integration branch 合并；Final + Close 做冷启动、并发扫描与回归后写出报告、会话产物和 Recipe。底部青色条是 Recipe knowledge base。青色虚线从 rule gate 回到 Judge，表示 Judge 读的是测得进展，而不是 Agent 口头加速。
+      firstPrinciples:
+        lead: 在现有 vLLM / SGLang / xDiT 上做 AMD 推理优化，真正卡住的不是“会不会写补丁”，而是三件物理事实：服务栈同时有配置、框架源码和 Kernel 三层；一次会话要反复拉起推理服务，测量噪声足以淹没口头加速；每个新模型、新框架版本和新加速器代际都要把同一套搜索重做一遍。
+        constraints:
+        - title: 硬约束 1：服务配置、框架源码和 GPU Kernel 必须一起搜，单层调参盖不住端到端瓶颈
+          detail: 同一工作负载的时间可能花在 serving flags、环境变量、框架补丁，或 HIP / Triton / FlyDSL Kernel 上。只改启动参数，热点 Kernel 仍在；只写 Kernel，错误的默认 backend 或 KV 容量又会把端到端吞吐按住。人工专家跨这三层调一轮往往要数周，而且换模型就要重来。
+          designResponse: Explore 列把搜索拆成 Framework optimization 与 Kernel optimization 两条并行出口。Specialist 在各自 worktree 里改 flags、环境、源码或 Kernel；Integration branch 只收能一起站住的改动。图中这两块并排，就是在承认瓶颈会在框架层和算子层之间跳。
+        - title: 硬约束 2：推理基准有噪声，Agent 自己报的加速不能当保留依据
+          detail: 同一库存基线连测几次，吞吐就会散开。若让模型根据自己的预测决定 keep，一次幸运读数或一次精度回退都可能被写成“优化成功”。公开文档写明：测得增益必须越过会话噪声门，并在另一沙箱确认，同时还要守住精度门。
+          designResponse: Prelude 先用 InferenceSuite 测库存基线，把它当作后续对照锚点和噪声门。Explore 底部 Toolbox and rule gate 写着 Fresh-sandbox benchmark · noise bar · confirmation · accuracy gate。Final + Close 再做 Cold start · sweep · regressions。Judge 只决定分支去留与并发，测量决定什么留下。
+        - title: 硬约束 3：跨模型、跨框架版本的搜索若没有可复核记忆，每次都会重走死胡同
+          detail: 长会话可达数百轮，会反复启动推理服务并改框架源码。没有跨运行记忆时，Agent 会偏离原目标、重复已失败方向，还可能打上不安全补丁。坏记录一旦写进知识库，又会活过创造它的那次会话。
+          designResponse: 底部 Recipe knowledge base 保存 winning configurations、measured throughput、lessons 与 failures。Prelude 的虚线框 Recipe replay 在存在最接近配方时做 warm start；Close 在验收后 written at close。写入门槛严格，失败记录只作为提示上下文，而不是自动否决。
+        takeaway: 因此这张图必须长成四段会话加一条配方库：先把基线、剖析和历史冠军钉住，再让多分支专家在新鲜沙箱里被测量裁决，最后用冷启动验收决定交付，并把获胜配方写回供下次热启动。少了噪声门，Explore 会把噪声当收益；少了配方库，每个新模型都要从零付学费。
+      loops:
+      - name: Loop 1 · Explore Branch Iteration（分支测量内环）
+        order: 1阶内环
+        tone: blue
+        path: Specialists → Framework / Kernel optimization → Toolbox and rule gate → Judge reads measured progress → keep / retest / stop
+        whyNeeded: 若去掉这条测量内环，分支去留会退回 Agent 口头判断。未过噪声门或精度门的补丁会落到 worktree 上，后续集成只能在已经污染的分支上做合并。
+        detail: 青色虚线从 Toolbox and rule gate 右侧绕回 Judge，图注写明 The judge reads each branch's measured progress。Specialist 是每个分支上的长驻 LLM Agent，在自己的 worktree 里提交 flags、环境、源码或 Kernel 改动。工具箱在新鲜沙箱里做端到端测量；rule gate 再按噪声门、确认复测和精度门决定 commit、retest、fork 或只记录。Judge 每 10 分钟以及事件触发时读取这些测得进展和剩余预算，决定各分支测试并发、停枝或开新枝。Scheduler 只在自己的 caps 内执行这些决定。候选若带补丁，要先在 CPU 上编译导入，通过后才给卡。这条环迭代的是单个分支上的引擎候选，而不是整场会话的最终冠军。
+      - name: Loop 2 · Recipe Warm-start Outer（配方热启动外环）
+        order: 跨任务复用
+        tone: orange
+        path: Recipe knowledge base → warm start → Recipe replay → Explore / Final → written at close → Recipe knowledge base
+        whyNeeded: 若每次会话都从空白提示开始，上一框架版本已经验证过的冠军配置无法热启动，已记录的失败也会被重新踩一遍。跨会话若不写回，Close 产出的 Recipe 只能停在一次报告里。
+        detail: 底部青色长条是跨会话记忆。左侧 warm start 箭头从知识库指回 Prelude 的 Recipe replay：查找匹配模型、硬件、框架、模型类型、架构与精度，也允许用上一框架版本的冠军。右侧 written at close 箭头从 Recipe 落回知识库，写入获胜配置、测得吞吐、教训与失败。公开说明强调：进入知识库的内容必须严格，因为一条坏记录会活过创造它的会话；过去的失败是提示证据，不是硬否决。这条环跨会话工作，和只在单次 Explore 里打转的测量内环分工不同。harness 本身保持稳定，进化的是引擎补丁与配方。
+      - name: Loop · Integration Merge（集成枝合并）
+        order: 仿真闭环
+        tone: purple
+        path: Specialist commits → Integration branch → merge test + regression cases → Final chooses integration head or best single branch
+        whyNeeded: 若各分支增益从不合并，会话只能交出最好的单枝，框架 flags 与 Kernel 的组合收益会丢。若合并不再测，两条各自变快的改动叠在一起仍可能回退。
+        detail: Integration branch 的图注是 The integrator merges the gains that combine。集成器把专家已提交的 commit 搬到集成枝，每次合并都从当前集成头再测，并由 rule gate 裁决；同一轮里增益最大且可合并的那次落地，其余候选在新头上重试。合并还会跑回归集，也就是该提交所依赖的正确性修复的复现用例，因此集成枝上的内容不会被回滚。Final 再在集成头与最佳单枝之间二选一。紫色环要表达的是：组合收益必须被再次测量，不能把各分支局部冠军直接相加。
+      zones:
+      - title: 列 1 · Input（工作负载入口）
+        badge: 请求入口
+        detail: 最左列只有一个 Workload 框，副标题是 Model + framework on AMD GPUs。它告诉会话要优化哪一个模型、哪一套 vLLM / SGLang / xDiT 框架，以及跑在哪类 AMD GPU 上。没有这份入口，Prelude 不知道该测哪条库存基线，Explore 也不知道专家被允许改哪棵源码树。图中这一列不画优化动作，是因为 Hyperloom 把“问题是什么”和“怎么改”分开：入口只冻结工作负载，后面的保留决定全部交给测量。
+      - title: 列 2 · Prelude（基线、剖析与配方回放）
+        badge: 基线锚点
+        detail: Prelude 自上而下是 InferenceSuite、Trace digest、Roofline，以及虚线框 Recipe replay。InferenceSuite 是仓内基准包，负责 baseline and profile rounds：先量库存吞吐，再采集剖析轨迹。Trace digest 做 Trace analysis，把原始轨迹收成专家能读的时间分布。Roofline 给出 Bottlenecks and headroom，也就是当前离硬件上限还有多远。虚线表示 Recipe replay 是可选的：知识库里有最接近配方才回放。公开文档写明，基线若根本起不来，会话在 Prelude 结束，这一阶段不负责修基线。
+      - title: 列 3 · Explore（多分支专家搜索）
+        badge: 并行搜索
+        detail: Explore 是图中最宽的一列。Scheduler 跑会话并守住 caps；Judge 决定哪些分支继续、停止或新开。Specialists 画成三层叠卡，表示每个分支一个 LLM Agent、各自一份 worktree。向下分成 Framework optimization（Serving flags and environment，以及 Source and upstream patches）和 Kernel optimization（GEAK or KernelForge，语言为 HIP · Triton · FlyDSL）。Toolbox and rule gate 在新鲜沙箱里测量，并执行噪声门、确认复测与精度门。Integration branch 只合并能一起站住的增益。这一列的输出是经过测量的分支头和集成头，而不是专家自己宣布的加速。
+      - title: 列 4 · Final + Close（最终验收与收口）
+        badge: 验收交付
+        detail: 最右列先做 Validate and choose：在 Integration head or best branch 之间选择，检查项是 Cold start · sweep · regressions。冷启动复现防止把热身后的偶然高吞吐当成稳态；并发扫描防止只在单一 operating point 上好看；回归用例防止正确性修复被后续合并冲掉。随后写出 Final report（Validated end-to-end gain）、Session artifacts（Machine-readable breakdown）和 Recipe（Winning configuration, lessons）。只有这一列通过后，底部知识库才接受 written at close。
+      - title: 底栏 · Recipe knowledge base（跨会话配方库）
+        badge: 配方记忆
+        detail: 底部长条保存 winning configurations、measured throughput、lessons、failures。它不是又一次基准，而是把一次会话变成下次 Prelude 可检索的热启动材料。左侧 warm start 服务新会话，右侧 written at close 只接收通过 Close 的获胜配方。公开材料把查找范围写成模型、硬件、框架与精度匹配，并允许跨框架版本取用上一任冠军。没有这层记忆，Hyperloom 仍能做单次优化，但无法把“这个模型在这代 Instinct 上已经证明有效的配方”留给下一次。
+      endToEndRun:
+        scenario: 一次面向 MI300X 的 SGLang 文本生成会话：库存基线已能服务，Recipe KB 里可能有同模型上一框架版本的冠军；目标是在噪声门和精度门都成立的前提下，找出可写成上游补丁的端到端增益。
+        steps:
+        - step: '1'
+          actor: Input · Workload
+          action: 会话读入模型、SGLang 框架与 AMD GPU 工作负载。此时还没有任何候选，只有后续所有对照都要回到的问题定义。
+        - step: '2'
+          actor: Prelude · InferenceSuite / Trace digest / Roofline
+          action: 工具箱测量库存基线并设下噪声门，同时做 profile。Trace digest 与 Roofline 指出时间花在框架调度还是某个 Kernel。若 KB 有接近配方，Recipe replay 先热启动，但增益仍相对根基线计算。
+        - step: '3'
+          actor: Explore · Specialists
+          action: Judge 按剖析结果打开分支。一部分 Specialist 改 serving flags 或框架源码，另一部分改 HIP / Triton / FlyDSL Kernel。每个分支只在自己的 worktree 里提交候选。
+        - step: '4'
+          actor: Toolbox and rule gate
+          action: 每个候选在新鲜沙箱里端到端测量。未越过噪声门、未在另一沙箱确认、或精度门失败的改动不会落到分支上。Judge 根据这些测得进展调整并发、停枝或开新枝。
+        - step: '5'
+          actor: Integration branch → Final + Close
+          action: 集成器合并能一起站住的增益并再测。FINAL 对集成头和最佳单枝做冷启动、并发扫描与回归，选出一份获胜提交，并写出报告与会话产物。
+        - step: '6'
+          actor: Recipe knowledge base
+          action: 若获胜配方超过该范围当前冠军，Close 把它连同教训和失败记录写回知识库。下一次同类会话从 warm start 进入 Prelude，而不是从空白提示重搜。
   upstreamPrs:
   - label: sglang#41071
     url: https://github.com/sgl-project/sglang/pull/41071
@@ -1072,6 +1149,83 @@ projects:
       to: n2
       label: 元进化：对照知识开关
       detail: 内环比较知识库开启与关闭的配对 campaign，只有被证明有帮助的发现才会经审阅写入知识库，从而改进后续优化器。
+  architectureDiagram:
+    kind: official
+    image: arch/inferrsi.svg
+    caption: InferRSI 官方系统架构图把用户输入归一化成 RunSpec，送入 AB/BA 交替调度，再经三值裁决输出报告与证据；底部保留证据约束下一轮，知识库只作只读引用。
+    sourceLabel: InferRSI 官方系统架构图（InferMatrixLab / docs/assets/system-architecture-zh-CN.svg）
+    sourceUrl: https://github.com/InferMatrixLab/InferRSI/blob/main/docs/assets/system-architecture-zh-CN.svg
+    walkthrough:
+      overview: 从左到右读四列：① 输入收集基准脚本、质量检查脚本、基线/候选检出、已配置设备和可选调优知识库；② 归一化把它们收成不可变的 RunSpec，并做环境检查与源码指纹；③ 交替调度是核心环，基线 A 与候选 B 按 AB/BA 轮转，每次试验前后给源码做快照，并清理进程与设备；④ 裁决给出 PASS / FAIL / INCONCLUSIVE，以及 HTML 报告和原始日志。底部 ⑤ 保留冻结计划、原始结果、候选 diff 与冻结校验器。紫色虚线表示知识库只读检索，不会被自动执行或提升为结论。
+      firstPrinciples:
+        lead: 跨 CUDA、ROCm、Ascend 与 CPU 优化现有推理引擎时，真正不可回避的不是“Agent 会不会改代码”，而是对照面必须冻结、加速必须在同一协议下相对基线测量、证据不足时绝不能记成通过。否则不同后端上的质量门和一次时间漂移，都会把无法复核的数字写成优化成果。
+        constraints:
+        - title: 硬约束 1：基线与候选若不在同一冻结协议下对照，加速数字无法跨硬件复核
+          detail: 用户自带的基准脚本、质量脚本、两份 Git 检出和设备后端，若在试验中途被改掉，后面的中位数比较就不再是同一道题。不同后端的质量门也不一样：图像可以要求像素一致，视频却不能只用 PSNR。缺少不可变合同，Agent 很容易一边改实现一边改验收。
+          designResponse: ② 归一化把命令、指标键、方向、轮数、阈值、时限、设备、后端与场景收成不可变 RunSpec。① 输入列要求基准脚本产出一份 JSON，质量脚本非零完成即拒绝质量门。底部冻结校验器写明：搜索开始前冻结，防止事后改口径。
+        - title: 硬约束 2：单次先后测量会被时间漂移污染，源码若在试验中途变化则结论不成立
+          detail: 先跑基线再跑候选，机器温度、时钟和后台负载都可能让后一次看起来更快或更慢。若试验过程中工作树又被改写，测到的就不是提交时的那份实现。朴素做法是各跑一次取最好值，这会把漂移和脏树都算进加速。
+          designResponse: ③ 交替调度把基线 A 与候选 B 做成共享环：偶数轮 A→B，奇数轮 B→A，以抵消时间漂移。每次试验前后快照源码，代码若在试验中变化则记 INCONCLUSIVE。进程与设备清理会回收进程组并释放子进程占用的设备资源。
+        - title: 硬约束 3：证据不完整或质量门失败时，不能把结果写成 PASS；知识也不能自动升格为结论
+          detail: 跨硬件 campaign 里，质量检查未完成、结论不明、或历史结果，都会出现在公开成绩表中。若系统只有通过/失败两档，不完整证据会被挤进其中一档。知识库若被自动执行，过期经验还会直接改写本轮裁决。
+          designResponse: ④ 裁决明确三值：PASS 要求证据完整且必过门禁满足，FAIL 表示未过，INCONCLUSIVE 写着证据不足——绝不是 PASS。紫色虚线把调优知识库标成只读；图注写明它既不会被执行，也不会自动提升为结论。反馈箭头表示由调用方显式审阅后，冻结校验器与先前结论才约束下一份 RunSpec。
+        takeaway: 因此这张图必须先冻结输入与合同，再用 AB/BA 环做可复核对照，用三值裁决挡住证据不足，最后把原始证据留给下一轮。少了交替调度，时间漂移会伪装成加速；少了 INCONCLUSIVE，无法复核的 campaign 会被误记为成功。
+      loops:
+      - name: Loop 1 · Alternating AB/BA（基线-候选对照内环）
+        order: 1阶内环
+        tone: blue
+        path: RunSpec → Baseline A / Candidate B → Alternating AB/BA → snapshot + cleanup → Evaluation verdict
+        whyNeeded: 若去掉交替对照，系统只能拿单次读数或 Agent 自报成绩做决定。时间漂移、残留进程和试验中途改树，都会让“更快”无法归因到候选实现本身。
+        detail: 绿色核心环是整张图的执行底座。基线是原始实现 A，候选是本次优化 B，二者按 N 轮交替：偶数轮先 A 后 B，奇数轮先 B 后 A。每一轮都在同一 RunSpec 下跑用户提供的基准脚本，再跑质量检查。试验前后的源码快照覆盖 HEAD、本地 diff 与未跟踪文件；一旦发现试验期间代码变化，本轮不能记 PASS。进程和设备清理保证下一轮不是在残留服务或未释放设备上测量。评估看中位数比较、质量门、证据完整和源码一致，图中注明不做统计显著性推断。这条环回答的是“这一份候选相对基线是否真的更好”，而不是“优化器本身有没有变强”。
+      - name: Loop 2 · Retained Evidence Feedback（证据回灌外环）
+        order: 2阶外环
+        tone: orange
+        path: Verdict & deliverables → Frozen plan / Raw results / Candidate diff / Frozen validator → next RunSpec
+        whyNeeded: 若一轮结束后不保留冻结计划和原始结果，下一轮只能凭对话记忆改假设。校验器若能在看到结果后被改写，失败候选也可以被事后放行。
+        detail: 底部 ⑤ 把下一轮的起点画成四块保留证据。冻结计划要求开跑前固定假设、阈值与轮数。原始结果要求保留完整输出，包括失败尝试。候选 diff 记录改了什么以及对应提交。冻结校验器在搜索前固定，防止事后改标准。灰色虚线反馈写明：冻结校验器与先前结论约束下一份 RunSpec。官方架构说明补充：这条反馈是调用方显式审阅与复用，并不是已经实现的“自动写回知识库或自动改 RunSpec”。因此外环改的是下一轮实验合同，而不是让 Agent 自己宣布优化器已经进化。
+      - name: Loop · Read-only Knowledge Reference（只读知识引用）
+        order: 跨任务复用
+        tone: purple
+        path: Tuning knowledge base → read-only retrieval → Agent reference → not executed, not auto-promoted
+        whyNeeded: 若知识库被当成可执行策略，过期技能会直接改引擎或改裁决。若完全不提供带出处的先例，跨硬件 campaign 又会反复重做已经记录过的测量。只读引用是这两端之间的约束。
+        detail: ① 输入列底部虚线框是可选的调优知识库，副标题写着只读，不自动执行。紫色虚线从该框落到右侧交付区，图注是：先验经验是参考材料，既不会被执行，也不会自动提升为结论。公开 README 把知识描述成带源码出处的技能、历史测量与实现笔记，供后续 campaign 查阅；经审阅的发现才能进入库。内环知识开关对照（benchmarks compare 的 knowledge on/off）是另一条公开实验入口，用来量化知识是否帮助优化器，但它没有画进这张系统总图。读图时要把“只读参考”和“自动进化”分开。
+      zones:
+      - title: 列 1 · 输入（用户提供的实验材料）
+        badge: 实验入口
+        detail: 左列收集五类输入。基准脚本可以是任意语言，但必须产出一份 JSON，这样 Harness 才能按同一指标键读取。质量检查脚本一旦非零完成，质量门即拒绝。基线与候选检出是两份 Git worktree，各自停在自己的根目录，避免对照时走错树。已配置设备覆盖 CUDA / ROCm / Ascend / CPU；公开 CLI 还支持 MLX，但这张总图按官方图面列出前四类。调优知识库是可选只读输入。没有这一列，后面的 RunSpec 没有可冻结的对象。
+      - title: 列 2 · 归一化（RunSpec 与环境事实）
+        badge: 冻结合同
+        detail: RunSpec 被标成不可变实验合同，字段包括命令、指标键、方向、轮数、阈值、时限，以及设备、后端与场景。环境检查记录仓库身份、设备探测、版本和设备可见性变量，并注明只记录事实，不做兼容性认证。源码指纹覆盖 HEAD、本地 diff 与未跟踪文件，用来证明试验前后仍是同一份树。这一列把“用户带来的一堆脚本和路径”变成后续交替环可以重复执行的合同。
+      - title: 列 3 · 交替调度（共享对照环）
+        badge: 核心环
+        detail: 这一列是图中唯一的绿色核心区。基线与候选并排，中间用 × N rounds 表示多轮对照。交替 AB/BA 负责抵消时间漂移。源码快照把试验中途改树打成 INCONCLUSIVE。进程与设备清理回收进程组并释放子进程占用的设备。底部虚线说明扩展点只有执行钩子和指纹钩子，不要复制这套环、清理或裁决逻辑。公开文档要求新模型或新硬件适配必须复用这条公共 AB/BA 环。
+      - title: 列 4 · 裁决与输出（三值判定）
+        badge: 验收门禁
+        detail: 评估综合中位数比较、质量门、完整证据和源码一致。PASS 要求证据完整且必过门禁满足；FAIL 表示未通过；INCONCLUSIVE 表示证据不足，绝不是 PASS。交付物包括 HTML 报告、原始日志，以及每次试验的结果与源码快照。这一列把“测到了一个数”和“可以接受这次优化”分开。公开成绩表里那些标成质量未完全确认或历史结果的行，对应的就是不能直接记为加速的状态。
+      - title: 底栏 · 保留证据（下一轮从这里开始）
+        badge: 证据记忆
+        detail: 底部四块是冻结计划、原始结果、候选 diff 与冻结校验器。它们不是又一次基准，而是让下一轮仍站在同一验收面上。反馈箭头回到输入侧，表示先前结论会约束下一份 RunSpec。结合官方说明，这是显式审阅后的复用，不是无人值守的自动晋升。Case Trace 仪表盘可以顺着技能命中、候选决定和独立复测回看这些证据，但仪表盘本身不是这张系统总图的裁决者。
+      endToEndRun:
+        scenario: 一次跨后端引擎优化：用户带来基准脚本、质量脚本、基线与候选两份检出，以及一台已配置的 Ascend 或 CUDA 设备；可选知识库只供查阅。目标是在冻结协议下判断候选能否相对基线被接受。
+        steps:
+        - step: '1'
+          actor: ① 输入
+          action: 用户提交基准脚本、质量检查脚本、两份 worktree 和设备。若打开知识库，Agent 只能检索带出处的技能与历史测量，不能让这些条目直接改裁决。
+        - step: '2'
+          actor: ② 归一化 · RunSpec
+          action: 系统把命令、指标、轮数、阈值、设备和后端收成不可变 RunSpec，并记录环境事实与源码指纹。后续每一轮都必须回到这份合同，而不能中途改指标方向。
+        - step: '3'
+          actor: ③ 交替调度
+          action: Harness 按 AB/BA 轮转运行基线与候选。每一轮前后快照源码，结束后清理进程组与设备。若试验期间树被改写，本轮进入 INCONCLUSIVE，而不是拿脏树成绩继续比。
+        - step: '4'
+          actor: ④ 裁决
+          action: 评估器比较中位数、跑质量门，并检查证据是否完整、源码是否一致。只有必过门禁都满足才给 PASS；证据不足保持 INCONCLUSIVE。
+        - step: '5'
+          actor: 交付物
+          action: 系统写出 HTML 报告、原始日志、逐次试验结果和源码快照。人可以顺着这些材料审阅，而不是只看 Agent 摘要里的一个加速百分比。
+        - step: '6'
+          actor: ⑤ 保留证据 → 下一轮
+          action: 冻结计划、原始结果、候选 diff 与冻结校验器被留下。调用方审阅后，这些证据约束下一份 RunSpec。未通过或结论不明的结果不会被改写成成功，也不会自动写进知识库。
   upstreamPrs:
   - label: vllm-omni#9827
     url: https://github.com/vllm-project/vllm-omni/pull/9827
@@ -1205,6 +1359,80 @@ projects:
       to: n2
       label: 元进化：保留胜出循环
       detail: 循环修订必须在保留负载和 Kernel 上以同等预算击败旧版本，并且不能写成只对单一模型有效的规则。
+  architectureDiagram:
+    kind: official
+    image: arch/geak-v5.png
+    caption: GEAK V5 官方动态环图展示 Brain 持久规划器发出 Plan，Modules 按可替换 skill 执行并交回 Report；部分报告即可改计划，其他实验继续运行。
+    sourceLabel: GEAK V5 官方动态环图（AMD AGI / examples/images/dynamic-loop.png）
+    sourceUrl: https://github.com/AMD-AGI/GEAK/blob/main/examples/images/dynamic-loop.png
+    walkthrough:
+      overview: 从左到右读：左侧 Brain 是 Persistent planner，负责选下一个试验、设优先级与预算、协调并行工作；中间上方 Plan 来自 Brain，写下问题与范围、预算与验收检查；右侧 Modules 列出 Setup、Baseline、Profile、UT、Roofline、Optimize、Apply back、Evaluate、Report，强调可复用 skill 与可替换方法；中间下方 Report 来自模块，带回测量结果、成本与未决问题。箭头形成 Brain → Plan → Modules → Report → Brain。图题说明：一份部分报告就可以改计划，同时其他实验继续。
+      firstPrinciples:
+        lead: Agent 推理服务的性能是一条随并发变化的曲线，而不是一个 tok/s 点。低并发卡在单请求 decode，中段是 MoE 与注意力混合，高并发则受缓存容量与大 GEMM 限制。若优化路线在启动时写死，最新剖析一变，GPU 时间就会继续砸在已经不是瓶颈的那一层。
+        constraints:
+        - title: 硬约束 1：服务曲线上不同区间的瓶颈不同，固定流水线覆盖不了 Pareto 前沿
+          detail: 公开 README 以 InferenceX AgentX 为例：多轮 Agent 会话在多个并发点上同时看 P90 交互性与每 GPU 吞吐。同一套“先调 flag 再写 Kernel”的固定顺序，可能在低并发有效，到高并发却完全打不中缓存或大 GEMM。人工在每次 profile 后重选路线，既慢也不可重复。
+          designResponse: Brain 被画成持久规划器，职责包括 Choose the next test 与 Set priorities and budgets。它不预先锁死模块顺序，而是根据最新 Report 决定下一步测什么。图题写明 A partial report can change the plan while other experiments continue。
+        - title: 硬约束 2：验收标准若跟具体做法绑死，换一种 Kernel 搜索方法就会偷偷改掉“什么叫做过”
+          detail: 服务任务要在原工作负载上看吞吐、交互性与模型质量，Kernel 任务要走原生测试。若每个实现 skill 自己定义通过条件，换方法就等于换裁判。模块若再被写成固定执行顺序，局部观察也不得不假装成完整阶段。
+          designResponse: 右侧 Modules 把 Setup 到 Report 列成可复用 skill，并写明 replaceable methods。公开合同规定：模块拥有验收标准，实现拥有具体做法；改方法不得改通过条件。Plan 必须写明问题、范围、预算与 acceptance checks，Report 必须带回测量、成本与未决问题。
+        - title: 硬约束 3：昂贵的全量服务评测若和 Kernel 搜索绑在同一条同步队列上，探索会被验收成本拖死
+          detail: Kernel 搜索可以占满可用 GPU 异步进行，但一次完整服务曲线评测又贵又慢。若每个 Kernel 候选都立刻做全量 serving 对照，预算会耗在尚未值得全量跑的实现上。反过来，若从不回到原工作负载，微基准变快也不能证明服务曲线变好。
+          designResponse: Modules 同时列出 Optimize 与 Evaluate / Apply back：前者负责候选，后者负责把改动接回服务并做对照。Brain 的 Coordinate parallel work 允许 Kernel 搜索继续跑，同时用部分 Report 改计划。全量服务评测留给值得跑的候选，而不是每个中间实现。
+        takeaway: 因此这张图必须画成 Brain–Plan–Modules–Report 的动态环，而不是一条单向流水线。规划器根据最新测量改路线，模块合同守住验收，报告把成本与未决问题带回。少了 Report 回边，Brain 只能按开局计划走到黑；少了模块合同，可替换 skill 会把裁判一起换掉。
+      loops:
+      - name: Loop 1 · Dynamic Plan Loop（动态规划内环）
+        order: 1阶内环
+        tone: blue
+        path: Brain → Plan → Modules → Report → Brain
+        whyNeeded: 若去掉 Report 回到 Brain 的箭头，系统就退化成开局写死的顺序执行。部分实验已经证明某条路回退时，规划器仍会把剩余预算花在原计划上。
+        detail: 图中主环是 Brain 发出 Plan，Modules 执行后交回 Report，Brain 再决定下一步。Plan 来自 Brain，内容是 Question and scope 以及 Budget and acceptance checks。Modules 按 skill 执行，方法可替换。Report 来自模块，带回 Measured results and costs 与 Open questions。Brain 读到报告后可以改计划，同时让其他实验继续，这就是图题所说的 partial report。这条环迭代的是“下一步做什么实验”，对象可以是一次服务剖析，也可以是一次 Kernel 原生测试。它不在图面上展开 RSI 式的循环版本筛选，那是 README 对历史 campaign 的另一层说明。
+      - name: Loop 2 · Parallel Experiment Coordination（并行实验协调）
+        order: 2阶外环
+        tone: orange
+        path: Brain priorities & budgets → multiple module calls → partial reports → replan without stopping other experiments
+        whyNeeded: 若所有实验必须串行等齐，Kernel 搜索占满 GPU 的时间里，服务侧规划只能停摆。一份失败报告若会取消其他仍在跑的实验，并行探索的墙钟优势也会消失。
+        detail: Brain 卡片上的第三条职责是 Coordinate parallel work。公开说明写到：Kernel 搜索默认可在所有可用 GPU 上异步进行，昂贵的服务评测留给值得全量跑的候选；候选回退时，Brain 从更好的父节点分支，其他仍在跑的实验不受影响。橙色环要读的是协调关系，而不是第二条独立流水线：Plan 可以同时在飞，Report 可以部分到达，Brain 根据已返回的测量改优先级。没有这层协调，动态环仍能转，但只能一次做一个模块调用。
+      - name: Loop · Module Contract vs Method（合同与方法分离）
+        order: 跨任务复用
+        tone: purple
+        path: Module acceptance contract → replaceable SKILL.md method → native evidence / REPORT.md → Brain decision
+        whyNeeded: 若每个 skill 自带通过条件，换一种 Optimize 实现就会改变 Evaluate 的含义。跨任务复用时，同一 Kernel 任务也无法在动态环、V4 工作流和直接编码 Agent 之间保持同一套检查。
+        detail: 右侧 Modules 列出九个名字：Setup、Baseline、Profile、UT、Roofline、Optimize、Apply back、Evaluate、Report。图注写 Reusable skills with replaceable methods。公开合同进一步说明：模块定义能力与输入/输出/验收，实现 skill 提供方法；调用按路径或配置进行，而不是靠工作流引擎。UT 是单元测试门槛，Roofline 估计余量，Apply back 把候选接回服务比较。紫色环强调的是跨任务可复用的合同，而不是某一次 campaign 的搜索轨迹。Kernel Wiki 与 Omni skill 可以编进 Plan，但它们没有单独画在这张官方动态环图上。
+      zones:
+      - title: 模块 · Brain（持久规划器）
+        badge: 规划编排
+        detail: 左侧 Brain 卡片写着 Persistent planner。三条职责分别是选择下一个试验、设定优先级与预算、协调并行工作。它消费最新 Report，输出下一份 Plan。公开 README 强调 Brain 在运行时决定路线：最新 profile 显示什么在限制，就把 GPU 时间移到哪里。Brain 不代替模块做测量，也不改模块自己的验收标准。没有这个持久规划器，右侧九个模块只会按开局顺序执行。
+      - title: 模块 · Plan（问题、范围与验收）
+        badge: 实验合同
+        detail: 中间上方 Plan 标注 FROM BRAIN。它包含 Question and scope，以及 Budget and acceptance checks。公开模块合同要求一份 PLAN.md 写明问题、模块与实现路径、输入身份、范围、输出目录、约束、资源/时间预算和决定性证据，还要写清这次调用要支持哪一个后续决定。Plan 是 Brain 与 Module 之间的合同，不是一段自由发挥的提示。没有验收检查的 Plan，后面的 Report 无法判断该不该改路线。
+      - title: 模块 · Modules（可替换方法的阶段技能）
+        badge: 执行模块
+        detail: 右侧列出九个模块名。Setup 准备环境，Baseline 复现对照，Profile 找热点，UT 做合格性测试，Roofline 看余量，Optimize 产出候选，Apply back 接回服务，Evaluate 做对照，Report 汇总。图注强调这些是 reusable skills with replaceable methods：同一模块可以换实现，但不能换它自己的验收。服务任务看原工作负载上的吞吐、交互性与质量；Kernel 任务看原生测试。这一列的输出是带原生证据的 Report，而不是规划器的口头判断。
+      - title: 模块 · Report（测量、成本与未决问题）
+        badge: 测量回传
+        detail: 中间下方 Report 标注 FROM MODULE。它带回 Measured results and costs，以及 Open questions。公开合同要求报告区分测得的负结果、缺失证据和执行失败，未知成本保持未知，不能编造。部分报告就可以让 Brain 改计划，这正是动态环相对固定流水线的差别。Report 沿绿色箭头回到 Brain，形成闭环。没有这块回传，Modules 的测量无法变成下一步决策。
+      endToEndRun:
+        scenario: 一次 AMD Instinct 上的 AgentX 服务曲线优化：基线已能复现，低并发与高并发的限制因素可能不同；Brain 要在预算内决定下一步做 Profile、Kernel Optimize，还是全量 Evaluate。
+        steps:
+        - step: '1'
+          actor: Modules · Baseline / Profile
+          action: 先复现基线并剖析服务，确认当前并发区间的限制因素。Report 带回测量、成本和仍未回答的问题，例如瓶颈更靠近 decode Kernel 还是缓存容量。
+        - step: '2'
+          actor: Brain · Persistent planner
+          action: Brain 读取这份 Report，选择下一个试验，并设定优先级与预算。它可能让 Kernel 搜索继续占 GPU，同时只给最有希望的候选发放昂贵的服务评测。
+        - step: '3'
+          actor: Plan
+          action: Brain 写出本轮 Plan：问题与范围、预算与验收检查。Plan 指定要调用的模块和实现 skill，以及什么结果会支持保留、回退或改路线。
+        - step: '4'
+          actor: Modules · Optimize / UT / Roofline
+          action: 被选中的模块按可替换 skill 执行。Kernel 候选先过原生测试或 Roofline 观察；未达到该模块验收的实现不会被写成服务胜利。
+        - step: '5'
+          actor: Modules · Apply back / Evaluate
+          action: 值得全量跑的候选被接回原工作负载，检查吞吐、交互性与模型质量。Evaluate 的通过条件仍由模块合同决定，不随 Optimize 的实现方法改变。
+        - step: '6'
+          actor: Report → Brain
+          action: Report 把测量、成本与未决问题交回 Brain。若曲线回退，Brain 从更好的父节点另开分支；其他仍在跑的实验继续。下一轮再从新的 Plan 开始。
   coreIdea:
     problem: Agent 推理的性能是一条随并发变化的曲线：低并发卡在单请求 decode，中段是 MoE 与注意力混合，高并发则受缓存容量与大 GEMM 限制。固定优化流水线覆盖不了这条 Pareto
       前沿，人工也很难在每次 profile 后重新决定改调度还是改 Kernel。
@@ -1326,6 +1554,83 @@ projects:
       to: n3
       label: 未过裁判则回退
       detail: 结构、数值或计时门禁失败时回退候选，下一轮根据裁判给出的失败原因改实现，而不是放宽等价标准。
+  architectureDiagram:
+    kind: official
+    image: arch/researchboost-agent.png
+    caption: ResearchBoost-Agent 官方运行图分三栏：先定义并冻结评测，再在 bubblewrap 沙箱里按分析→修改→计时→评测→记录循环，最后只认 check --final 与真实端到端确认。
+    sourceLabel: ResearchBoost-Agent 官方运行图（北京大学 DAGroup / docs/assets/readme/run-zh.png）
+    sourceUrl: https://github.com/DAGroup-PKU/ResearchBoost-Agent/blob/main/docs/assets/readme/run-zh.png
+    walkthrough:
+      overview: 从左到右读三栏。第 1 栏“定义并固定”发生在 agent 启动之前：负责人确定训练负载、精度和训练语义，搭建 bench 与冻结版 numerics，两次基线逐位一致后固定 σ，用已知有问题的候选确认每项检查都会拒绝，再记录哈希并编写 GOAL.md。第 2 栏 goal 模式里，一个 agent 一轮接一轮，在 bubblewrap 沙箱中走分析→修改→计时→评测→记录；claw-orchestrator 在重启或用量受限后接回同一会话。第 3 栏“验收”只认评测结论：check --final 通过、加速比达到 GOAL.md 目标、评测文件逐字节未改动，然后再用真实端到端训练或评测确认。底部监督者在外部观察，只管规则和事实，不指导优化方向。
+      firstPrinciples:
+        lead: 训练与推理代码的加速，如果由 Agent 自己计时、自己改评测，就很容易把错误实现报成加速。研究代码热点分散，GPU 上的 step time 又有种子噪声。没有事先冻结的裁判，所谓 speedup 无法复核，训练语义也可能在“优化”中被悄悄改掉。
+        constraints:
+        - title: 硬约束 1：Agent 若能改评测或对照基线，就等于自己给自己判卷
+          detail: 更快但梯度断了、跨 rank 同步变了、随机流被改了，都可能让 step time 下降。若优化过程中还能改 bench、numerics 或基线记录，这些假加速会通过。公开方法要求：裁判在第一轮之前构建并哈希，优化 Agent 只能读不能写。
+          designResponse: 第 1 栏在 agent 启动前完成定义并固定，底部标签是 GOAL.md · 已哈希的评测。第 3 栏验收要求评测文件逐字节未改动。第 2 栏沙箱注明评测只读。这样优化循环可以大胆改实现，但不能改判卷标准。
+        - title: 硬约束 2：单次计时分不清真加速和基线自身的噪声
+          detail: 同一基线换种子或换窗口，step time 就会散开。若候选只比一次、或拿“比上一版候选更快”当成功，噪声尖峰会被当成收益。公开裁判要求加速必须超过 max(1.02, 1 + 2 × 基线离散度)；终检还要按基线→候选→基线在独立进程里计时。
+          designResponse: 第 2 栏的计时框写着 bench.py time，评测框写着达标后 bench.py check。第 3 栏终检是 check --final，并且加速比要达到 GOAL.md 目标。轻量 check 把完整对照留到终检，避免每一轮都付最贵的计时成本。
+        - title: 硬约束 3：训练语义、精度和随机数顺序一旦被改，step 变快也不再是原来的训练
+          detail: 整步改成 bf16/FP8、重排样本、改变 loss 归一化，都可能让训练看起来更快，但已经不是负责人要的那次训练。公开方法把负载、精度和语义列为负责人决定、Agent 不得自行改动的边界。数值门禁分位级一致与 3σ 统计等价，候选永远对照原始基线，而不是对照上一份已接受候选。
+          designResponse: 第 1 栏第一条就是与负责人确定训练负载、精度和训练语义。评测按结构、收益、逐位一致、统计等价的顺序执行，失败即停。第 3 栏在裁判通过后仍要求真实端到端训练或评测确认，因为裁判看不到 checkpoint 保存和一次性数据预处理成本。
+        takeaway: 因此这张图必须先冻结任务与裁判，再让沙箱里的单热点循环去改代码，最后只接受哈希未变的终检和真实跑通。少了冻结，循环越快越容易改卷；少了终检与真实确认，沙箱里的 PASS 仍可能在完整训练里崩溃。
+      loops:
+      - name: Loop 1 · Goal-mode Hotspot Loop（单热点优化内环）
+        order: 1阶内环
+        tone: blue
+        path: 分析 → 修改 → 计时 → 评测 → 记录 → 分析
+        whyNeeded: 若一轮同时改多个热点，计时变快也无法归因。若失败轮不写进 WORK_LOG.md，后续只能重复已经证伪的改动。内环是把剖析、改代码和测量收成可复查轨迹的最小单位。
+        detail: 第 2 栏中央是 /goal，执行者是 Codex 或 Claude Code。红色箭头按顺时针连接五个框：分析把阶段→模块→算子→内核拆开；修改只攻一个瓶颈，并用开关控制；计时调用 bench.py time；评测在达标后调用 bench.py check；记录把本轮写入 WORK_LOG.md，失败也要写。公开方法给每轮大约 30 分钟墙钟，从拿到 GPU 锁开始算。技能卡提供分层剖析、动作阶梯和 Kernel 利用率等标准步骤，但图上画的是这一圈本身。内环的产物是带开关的候选补丁和本轮记录，还不是最终验收。
+      - name: Loop 2 · Final Accept Gate（终检与真实确认）
+        order: 2阶外环
+        tone: orange
+        path: agent stop → check --final PASS → speedup ≥ GOAL.md → judge files unchanged → real E2E run
+        whyNeeded: 若 Agent 自己的 check 就能当最终结论，轻量计时和终检的基线→候选→基线会被混为一谈。若跳过真实端到端跑，裁判看不到的保存路径崩溃和一次性成本会在交付后才暴露。
+        detail: 第 3 栏列出三条硬条件：check --final 通过，加速比达到 GOAL.md 目标，评测文件逐字节未改动。通过后再用真实的端到端训练或评测确认。图注写明：最终评测失败时，结果会退回同一会话一次，再给一次修复机会。claw-orchestrator 在 Agent 停下后自己跑终检，避免优化者在终检阶段继续改文件。橙色环改的是“这份加速能不能留下”，不是“下一轮先攻哪个热点”。
+      - name: Loop · Freeze-before-optimize（先冻结再优化）
+        order: 跨任务复用
+        tone: purple
+        path: owner boundaries → build hashed judge → bitwise baseline twice → freeze σ → known-bad candidates → GOAL.md
+        whyNeeded: 若优化开始后才补裁判，已知有问题的候选可能从未被用来证明门禁会响。基线若不能逐位复现自己，后面的逐位一致门就没有意义。σ 若在看见候选之后才估，统计门会被候选污染。
+        detail: 第 1 栏五步都发生在 agent 启动之前。负责人先固定负载、精度和语义。制定者搭建 bench/ 与固定版本 numerics/，两次基线逐位一致后固定 σ。再用已知有问题的候选确认每项检查都会拒绝，最后记录评测哈希并编写 GOAL.md。GOAL.md 不得写入已知答案、开关名或其他任务的加速比。紫色环跨任务复用的是这套冻结手续，而不是某一次训练的具体补丁。没有这一栏，后面的 goal 循环没有不可改的对照面。
+      zones:
+      - title: 栏 1 · 定义并固定（启动前冻结）
+        badge: 冻结裁判
+        detail: 左栏标题是定义并固定，副标题是在 agent 启动之前。五条勾选项依次是：与负责人确定训练负载、精度和训练语义；搭建评测，包括 bench/ 与固定版本 numerics/；两次基线逐位一致并固定 σ；用已知有问题的候选确认每项检查都会拒绝；记录评测哈希，编写 GOAL.md。底部标签再次强调 GOAL.md 与已哈希的评测。这一栏的输出是优化 Agent 只能阅读的任务合同。制定过程本身对优化 Agent 不可见，避免它提前看到基线细节后围着裁判投机。
+      - title: 栏 2 · goal 模式（沙箱内单热点循环）
+        badge: 优化内环
+        detail: 中栏是一个 agent、一轮接一轮。顶部 claw-orchestrator 负责在重启或用量受限后接回同一会话，并亲自运行最终评测。虚线框标明 bubblewrap 沙箱、只分配的 GPU、评测只读。圈内五个步骤是分析、修改、计时、评测、记录。底部监督者在外部观察，只管规则和事实，不指导优化方向。这一栏允许 Agent 尝试各种实现，但每次改动都要落在开关后面，并且每轮只攻一个瓶颈。
+      - title: 栏 2 细部 · 分析 / 修改 / 计时 / 评测 / 记录
+        badge: 五步回合
+        detail: 分析对应阶段→模块→算子→内核，用来把热点分成“已有快路径没用上”“配置或后端问题”和“真正的新机会”。修改要求一个瓶颈、用开关控制，默认关闭，避免一次叠上无法回退的改动。计时走 bench.py time，对照制定阶段冻结的基线时间。评测走 bench.py check，通常在累计改动接近目标后才跑完整门禁。记录写入 WORK_LOG.md，失败轮同样留下。这五步是图上唯一画出的优化闭环。
+      - title: 栏 3 · 验收（只认评测的结论）
+        badge: 终检门禁
+        detail: 右栏三条勾选是 check --final 通过、加速比达到 GOAL.md 目标、评测文件逐字节未改动。随后还有真实端到端训练或评测确认。失败则退回同一会话一次。底部红色标签是经过验证的加速。这一栏把“循环里看起来更快”和“可以交付的加速”分开。公开说明还要求最终检查由 harness 在沙箱外执行，优化 Agent 不能自己给自己发终检通行证。
+      - title: 外圈 · 监督者与编排器
+        badge: 外部监督
+        detail: claw-orchestrator 解决的是长会话的连续性问题：重启、用量上限、Agent 中途停下。监督者解决的是规则问题：只根据事实和规则介入，不替 Agent 选择优化方向。二者都不进入红色五步圈内部改代码。没有编排器，一次用量中断就会丢掉线程；没有监督者，越权改评测或跳过记录可能要到终检才被发现。
+      endToEndRun:
+        scenario: 研究者把一份可运行的训练仓库交给 ResearchBoost-Agent：负责人已同意保持上游负载、精度和训练语义；目标是在冻结裁判下拿到可复核的 step time 加速，并且真实训练仍能跑通。
+        steps:
+        - step: '1'
+          actor: 栏 1 · 定义并固定
+          action: 负责人确认不可改的负载、精度和语义。制定者搭建并哈希裁判，两次记录基线且逐位一致，固定 σ，再用已知坏候选证明每道门都会拒绝，最后写下 GOAL.md。
+        - step: '2'
+          actor: 栏 2 · 分析
+          action: 优化 Agent 在只读评测的沙箱里剖析当前最佳版本，按阶段、模块、算子、内核记账，选出本轮唯一要攻的热点。
+        - step: '3'
+          actor: 栏 2 · 修改与计时
+          action: Agent 把改动放在默认关闭的开关后，只打开这一处，然后用 bench.py time 对照冻结基线计时。没有收益的改动保持关闭。
+        - step: '4'
+          actor: 栏 2 · 评测与记录
+          action: 累计接近目标后运行 bench.py check。无论通过、失败还是无收益，本轮都写入 WORK_LOG.md，然后回到分析，开始下一轮。
+        - step: '5'
+          actor: 栏 3 · check --final
+          action: Agent 停止后，编排器在沙箱外跑终检：必须 PASS，加速比达到 GOAL.md，评测文件逐字节未改。失败则退回同一会话一次。
+        - step: '6'
+          actor: 栏 3 · 真实端到端确认
+          action: 终检通过后，再用真实训练或评测跑一遍，确认 checkpoint 保存、一次性预处理和裁判未覆盖的形状路径没有在完整任务里崩溃。只有这时，图上的“经过验证的加速”才成立。
   coreIdea:
     problem: 训练与推理代码的加速如果由 Agent 自己计时、自己改评测，很容易把错误实现报成加速。研究代码热点分散，人工优化又慢，缺少冻结裁判时，所谓 speedup 无法复核。
     insight: ResearchBoost-Agent 把剖析、改代码和测速放进只读沙箱，由冻结哈希校验的裁判执行结构检查、位级一致或 3-sigma 统计等价门禁。只有裁判认可的加速才会留下，Agent
@@ -1445,6 +1750,83 @@ projects:
       to: n3
       label: A/B 未胜则不集成
       detail: 交错对照未同时满足性能与质量时，候选留在调优阶段继续改，插件开关保持关闭。
+  architectureDiagram:
+    kind: custom-svg
+    image: arch/evoinfer.svg
+    caption: EvoInfer 定制架构图按五条泳道展开外部实验区、控制器 DAG、block→layer Kernel 调优、控制器交错 A/B 与默认关闭的引擎插件，并画出调优内环、验收外环和采集保真门。
+    sourceLabel: 基于 EvoInfer 官方 README 与 docs/CONFIGURATION.md 重绘（无问芯穹 / infinigence/EvoInf-EvoInfer）
+    sourceUrl: https://github.com/infinigence/EvoInf-EvoInfer
+    walkthrough:
+      overview: 从左到右读五条泳道：External Workspace 把 campaign、服务插件仓、验收站点配置和只读权重放在仓库外；Controller DAG 按 discover → baseline → capture → block.* → layer → integrate → round → e2e 推进；Kernel Tuning Cells 用默认 EvoKernel/hiker 或可替换优化器做块级与层级调优；Integrate & A/B 把获胜 Kernel 装进默认关闭的开关，并由控制器做交错对照；Plugin Delivery 以 Achievement 包独立安装，回滚只需关掉开关。蓝色虚线是 block→layer 内环，橙色虚线是控制器 A/B 外环，左下紫色框要求采集形状必须对上活引擎。
+      firstPrinciples:
+        lead: 端到端优化现有 vLLM / SGLang 时，直接改上游源码会让交付和回滚都很重；若 Agent 同时改引擎、权重和评测，A/B 也不可信。新模型上线还要求先对上真实服务形状，再谈 Kernel 融合。这三条约束决定了优化成果必须以默认可关闭的插件交付，而不能把上游树改成一次性分叉。
+        constraints:
+        - title: 硬约束 1：生产环境往往不允许改上游引擎源码，但可以加载融合前向插件
+          detail: vLLM 与 SGLang 的升级节奏由上游决定。把融合 Kernel 直接打进引擎树，下一次升级就要重新搬补丁；回滚也要改源码。公开 README 写明：流程不会从零生成服务插件，必须预先准备引擎可加载的插件仓或可编辑检出。
+          designResponse: 最右泳道 Plugin Delivery 把获胜前向做成 Achievement 包，SGLang / vLLM plugin 通过 Default-OFF switches 接入，Rollback = flip switch。Integrate 阶段只把 Kernel 装进插件仓，engine source stays stock。
+        - title: 硬约束 2：层间融合若不以已验收的块级 Kernel 为种子，会在错误的局部实现上继续叠优化
+          detail: 注意力、MoE 等 block 的形状和数值行为，是整层融合的起点。若 layer 阶段每次从随机草稿开始，即使微基准变快，也可能丢掉已经在块级对照中站住的实现。公开 DAG 把 block.* 放在 layer 之前，并要求通过的块级结果成为后续种子。
+          designResponse: Controller DAG 明确画出 block.* → layer，副标题是 winning blocks seed the layer。Kernel Tuning Cells 里 layer fusion cell 写着 starts from passing blocks。蓝色内环要求 capture shapes 之后先跑 block cells，再把 passing seeds 交给 layer fusion。
+        - title: 硬约束 3：Agent 若同时拥有改实现和宣布验收的权力，交错 A/B 会被自己的叙述污染
+          detail: 服务级对照要交错启动基线与候选，核对性能、输出质量和显存。若优化 Agent 自己决定 keep，一次噪声或一次静默回退到参考 Kernel，都可能被写成插件胜利。权重和站点路径若进了开源仓，环境噪声也会被写进流程。
+          designResponse: Integrate & A/B 泳道写明 controller-owned, not agent。Interleaved A/B 使用 ABBA / BAAB serving trials。左列把 campaign、accept-site 和只读权重放在仓库外。紫色 Capture Fidelity 用 baseline_parity_bounds 和 forbidden reference kernels 挡住静默回退。未胜出的候选保持 OFF。
+        takeaway: 因此这张图必须拆成仓外合同、控制器 DAG、分层 Kernel 单元、控制器验收和默认关闭的插件交付。少了 block→layer 种子，层级融合没有可信起点；少了控制器 A/B，插件开关可能把未验收路径送进服务。
+      loops:
+      - name: Loop 1 · Block → Layer Inner（分层调优内环）
+        order: 1阶内环
+        tone: blue
+        path: capture shapes → block.* cells → passing seeds → layer fusion → receipts
+        whyNeeded: 若跳过块级验收、直接做整层融合，失败时无法判断是局部 Kernel 错了还是融合边界错了。微基准通过也不能代替后续服务对照。
+        detail: '蓝色内环从 capture 记下的真实形状开始。block cells 覆盖 attention、MoE 等 rank-local 块，并按最小端到端占比过滤，避免给几乎不占时间的块单独开昂贵单元。默认优化器是 EvoKernel / hiker，也可换 generic 或 plugin: 适配器。通过的块级实现成为 layer fusion cell 的起点，单元在隔离 git snapshot 里工作。Cell receipts 导出 best 与 top-K 通过提交，并冻结精度合同。图中写明：A faster microbenchmark is not an E2E serving win。失败单元回到同一阶段，插件保持 OFF。'
+      - name: Loop 2 · Controller A/B Outer（控制器验收外环）
+        order: 2阶外环
+        tone: orange
+        path: integrate OFF switches → interleaved ABBA/BAAB → quality + memory gates → e2e → keep ON or revert to stock
+        whyNeeded: 若集成后不做交错对照，插件可能在单一启动顺序或单一 batch 上看起来更快。若 Agent 自己打开开关，未过质量门的路径会直接进入服务。
+        detail: 橙色外环由控制器而不是编码 Agent 驱动。integrate 把获胜 Kernel 以默认 OFF 开关装进插件仓。随后按 ABBA / BAAB 交错拉起基线与候选服务，核对质量与显存，并限制单 case 回退。e2e accept 先跑 fast suite，再跑 full suite。gates.min_speedup 与 max_case_regression 是公开配置项，具体阈值由仓外 campaign 冻结，本图不编造某次实测加速比。未胜出的候选留在调优阶段，开关保持关闭。外环的产物是可安装、可关闭的插件，而不是上游引擎补丁。
+      - name: Loop · Capture Fidelity（采集保真）
+        order: 跨任务复用
+        tone: purple
+        path: live engine hooks → replayable shapes → baseline parity bounds → forbid silent reference fallback
+        whyNeeded: 若 capture 对不上本地引擎版本，后面所有 Kernel 调优都在错误的形状上搜索。静默回退到参考 Kernel 时，微基准仍可能“通过”，但服务路径根本没走到新实现。
+        detail: 紫色框要求 Replay shapes must match the live serving engine。capture 阶段会检查活引擎源码，并在该阶段的隔离快照里改写钩子，而不是悄悄改用户的上游 model.repo。baseline_parity_bounds 对照离线基线表与服务剖析延迟，用来抓住静默回退或额外的每次调用开销。forbidden reference kernels 阻止 smoke profile 里出现被禁止的参考实现。形状或钩子对不上时停止调优，而不是把错误形状上的数字平均掉。这条环保证内环搜索的是真实服务路径。
+      zones:
+      - title: 泳道 1 · External Workspace（仓外实验区）
+        badge: 站点合同
+        detail: 左列收集 campaign.json、Serving plugin repo、accept-site.json 与 Read-only weights。campaign 写明 model.repo、权重、GPU 池和 batch/length 矩阵，站点路径留在仓库外。服务插件仓必须事先存在，流程不会凭空发明插件。accept-site 描述服务启停、ABBA 对照、冻结的性能 prompt 池和语义质量用例。权重只读挂载，不复制进调优单元；optimizer.repo 也保持不动。这一列把机房环境与开源 harness 分开。
+      - title: 泳道 2 · Controller DAG（阶段控制器）
+        badge: 流程合同
+        detail: 第二列按公开 DAG 推进：discover → baseline 检查插件并冻结合同，测量库存服务；capture 适配活引擎钩子并记录可回放形状；block.* → layer 先做块再做融合；integrate → round → e2e 由控制器拥有验收。图中写明 agent does not keep/reject。staged 工作流走完整 DAG，autonomous 工作流则是更短的 baseline → optimize → e2e。控制器还负责阶段超时、尝试次数和 GPU 组预留，避免单卡任务饿死多卡阶段。
+      - title: 泳道 3 · Kernel Tuning Cells（分层调优单元）
+        badge: Kernel 搜索
+        detail: 第三列是 block cells、默认 EvoKernel / hiker、layer fusion cell 与 Cell receipts。块级单元只给达到最小端到端占比的 rank-local 块。hiker 是默认适配器，generic 与自定义 plugin 也可以接入；零 GPU 的 mock EvoKernel 用于联调。层级单元从已通过的块级结果出发，在隔离快照中做融合。回执保存最佳与 top-K 通过导出，并带上冻结的精度合同。这一列回答“Kernel 怎么搜”，不回答“能不能打开服务开关”。
+      - title: 泳道 4 · Integrate & A/B（集成与交错验收）
+        badge: A/B 门禁
+        detail: 第四列先 integrate，把 Kernel 装进默认 OFF 的插件，引擎源码保持库存。Interleaved A/B 用 ABBA / BAAB 交错服务试验，并且由控制器而不是 Agent 执行。Quality + memory gates 做数值或语义检查，并卡住单 case 回退与可选显存上限。e2e accept 分 fast 与 full 两套件，失败候选保持 OFF。这一列是插件能否从“装上了”变成“允许打开”的唯一关口。
+      - title: 泳道 5 · Plugin Delivery（插件交付）
+        badge: 默认关闭
+        detail: 最右列是 Achievement package、Default-OFF switches、SGLang / vLLM plugin 与 Rollback = flip switch。Achievement 可独立 pip 安装，不必跑完整 harness。公开插件目前集中在若干 GLM / Kimi 的 NVIDIA + SGLang 配置，并给出精度与延迟表；引用时仍应打开对应 README。启用路径是 ROUTE=ours 一类开关，未验收路径保持关闭。回滚只需关掉开关，不必回退上游源码。当前仓库版本是 v0.0.1 参考 harness。
+      endToEndRun:
+        scenario: 一次新模型接入：工程师已准备好可加载的 SGLang 插件仓和只读权重，仓外写好 campaign 与 accept-site；目标是在不改上游 SGLang 源码的前提下，交付默认可关闭的融合前向插件。
+        steps:
+        - step: '1'
+          actor: External Workspace
+          action: 在仓库外填好 campaign.json、accept-site.json 和 GPU 池，指向已有 model.repo 与只读权重。discover 检查这份插件仓是否真能被引擎加载。
+        - step: '2'
+          actor: Controller DAG · baseline / capture
+          action: 控制器测量库存服务基线，再按活引擎版本适配 capture 钩子，记录可回放形状。若离线基线与服务剖析对不上，采集保真门会停在这里。
+        - step: '3'
+          actor: Kernel Tuning Cells · block.*
+          action: 达到占比门槛的 attention / MoE 等块进入调优单元，默认交给 EvoKernel。通过的块级实现被收成后续层级融合的种子。
+        - step: '4'
+          actor: Kernel Tuning Cells · layer
+          action: layer 单元从已通过的块级种子出发做整层融合，产出 best 与 top-K 回执。微基准通过只说明单元内候选合格，还不能打开服务开关。
+        - step: '5'
+          actor: Integrate & A/B
+          action: 控制器把获胜 Kernel 以默认 OFF 装进插件，再做交错 ABBA/BAAB 对照，并检查质量、显存和单 case 回退。未胜出则开关保持关闭，回到调优。
+        - step: '6'
+          actor: Plugin Delivery
+          action: 通过 e2e 的实现进入 Achievement 包，可独立安装到 SGLang。上线时显式打开开关；若要回滚，关掉开关即可，上游引擎源码保持不动。
   coreIdea:
     problem: 端到端优化推理引擎时，如果直接改上游源码，交付和回滚都很重；若让 Agent 同时改引擎、权重和评测，A/B 结果也不可信。新模型上线时，还缺少一条从负载采集到分层 Kernel
       调优再到插件接入的固定合同。
@@ -1465,7 +1847,7 @@ projects:
     detail: 已验证的前向融合可独立安装到 SGLang，无需跑完整 harness。公开插件覆盖若干 GLM/Kimi 的 NVIDIA 配置，并给出精度与延迟表。
   - title: DAG 阶段合同
     tag: 架构设计
-    detail: discover→baseline→capture→block→layer→integrate→e2e 把优化拆成可检查阶段。编码 Agent 可先跑零 GPU mock 流程联调。
+    detail: discover → baseline → capture → block → layer → integrate → e2e 把优化拆成可检查阶段。编码 Agent 可先跑零 GPU mock 流程联调。
   - title: 快照隔离
     tag: 验证门控
     detail: 实验在外部工作区进行，配置与权重不进本仓库。A/B 未胜出的候选不会被集成进插件。
@@ -1564,6 +1946,83 @@ projects:
       to: n3
       label: 未过精度则重生成
       detail: 精度或性能验收失败时，评审角色把问题退回实现阶段，按工作流重做该阶段而不是跳到总结。
+  architectureDiagram:
+    kind: custom-svg
+    image: arch/cannbot.svg
+    caption: CANNBot 定制架构图按五条泳道展开任务意图分流、插件编排、专家角色、CANN 技能与工具链、精度性能验收，并画出固定阶段内环、profiling 探索外环和按阶段绑定的技能复用。
+    sourceLabel: 基于 CANNBot 公开文档重绘（华为 CANN 社区 / gitcode.com/cann/cannbot 与 cannbot-skills；GitCode 下载受 WAF 限制，仓内可见图为仓群关系图而非系统闭环图）
+    sourceUrl: https://gitcode.com/cann/cannbot
+    walkthrough:
+      overview: 从左到右读五条泳道：Task Intent 根据有没有可运行 baseline，把请求分到固定阶段流程或 profiling 探索流程；Plugin Orchestrator 由主 Agent 强制读取一份 workflow，并用 hooks 限制越界；Agent Roles 在基础流程里是 analyzer / implementer / reviewer，在探索流程里换成 sota-* 角色；Skills & CANN 按阶段绑定原子技能、AscendC / PyPTO / TileLang / Triton-Ascend 与剖析工具；Accept & Deliver 要求精度与真实 NPU 性能都通过后才交付。蓝色虚线是固定阶段内环，橙色虚线是 baseline 之上的探索外环，左下紫色框是按阶段取用技能，而不是一次塞进全部文档。
+      firstPrinciples:
+        lead: 昇腾软件栈上的推理优化，面对的是已经存在的 CANN / PyTorch 路径，而不是从零发明一套引擎。通用编码模型对 AscendC 不熟，公开语料也远少于 CUDA / Triton。若每个任务都从零写工作流，阶段顺序、精度对齐和性能验收都很难复用。
+        constraints:
+        - title: 硬约束 1：没有可复现精度的 baseline 时，直接做 profiling 探索会在错误数值基线上榨性能
+          detail: 模型可能还没完成框架适配，infer.sh 跑不通，或没有 baseline_metadata.json。这时若直接改多流、预取或 SuperKernel，测到的延迟没有可信对照，精度漂移也会被当成优化。公开入口规则要求：无 baseline 必须先走固定阶段流程。
+          designResponse: 左列 Baseline check 检查 infer.sh 是否可运行、是否存在 baseline_metadata.json。无 baseline 则进入 optimize-workflow 的固定阶段；已有 baseline 后，才允许进入 sota-approach 探索。图底写明探索环要求 runnable, precision-reproducible baseline。
+        - title: 硬约束 2：推理优化阶段互相依赖，跳过确认或验证会把错误改造带进下一阶段
+          detail: 并行策略会影响后续 KVCache / FA、融合算子、量化和图模式。若 Agent 自由发挥阶段顺序，或在用户确认方案前就改代码，后面的性能数字无法归因。公开工作流要求每阶段走分析→方案确认→实施→验证→阶段总结，验证未通过不得进入下一阶段。
+          designResponse: 蓝色内环画出 analyze → user confirm → implement → precision/perf verify → stage summary。阶段顺序写在图上：parallel → KVCache/FA → fusion → quant → graph → summary。Reviewer FAIL 回到 implementer，而不是进入下一阶段。主 Agent 只做编排，不亲自改代码。
+        - title: 硬约束 3：昇腾实现路径分裂成多种 DSL 与接入方式，一个通用提示打所有后端会同时失去精度和性能
+          detail: 算子开发可以走 Ascend C 直调、注册调用、CATLASS、PyPTO、TileLang 或 Triton-Ascend；推理优化又分成并行、KVCache、融合、图模式、多流、预取等单点技能。若把全部文档一次性塞进上下文，模型既抓不住当前阶段，也容易改到不该改的文件。
+          designResponse: 左列 Plugin matrix 按路径选择 ops-direct / registry / pypto 或社区 cake。Skills & CANN 泳道按阶段绑定 Atomic skills、DSL / language、Profiling tools 与 Knowledge cards，并写明 loaded per stage, not all at once。单点请求直接走原子 skill，不触发六阶段端到端插件。
+        takeaway: 因此这张图必须先分流意图，再由插件强制工作流，把分析、实施、评审拆成不同角色，按阶段取用 CANN 技能，最后用精度和真实 NPU 性能双验收。少了 baseline 分流，探索会失去对照；少了阶段门禁，后面的性能优化会建立在未验证的改造上。
+      loops:
+      - name: Loop 1 · Fixed-Stage Inner（固定阶段内环）
+        order: 1阶内环
+        tone: blue
+        path: analyze → user confirm → implement → precision/perf verify → stage summary → next stage
+        whyNeeded: 若阶段可以跳过验证，并行改造的精度问题会漏到融合或图模式阶段，最后只能在端到端失败时回头盲查。用户若不确认方案，实施角色可能按错误的并行策略改完全模型。
+        detail: 蓝色内环对应 optimize-workflow 的基础流程。analyzer 只读分析模型结构、并行策略和方案；用户确认后，implementer 改代码并自验证；reviewer 检查正确性、精度、性能和策略一致性，输出结构化诊断。阶段 0 先做模型分析并建立基线，随后依次是并行化、KVCache 静态化加 FA 替换、融合算子、图模式，最后总结。公开材料写明：输出不可读、乱码、空文本或全 EOS 是硬 FAIL，不能降级。验证前还要确认修改后的代码确实被加载并走到。这条环迭代的是当前阶段的改造，不是一次自由的全模型重写。
+      - name: Loop 2 · Profiling Exploration Outer（探索外环）
+        order: 2阶外环
+        tone: orange
+        path: existing baseline → profile → breakdown gaps → candidate Plan → implement one switch → reviewer → next round
+        whyNeeded: 若已有 baseline 后仍只重复固定阶段，多流、预取、SuperKernel 这类单点机会不会被系统地搜到。若探索不要求先有可复现精度基线，外环会在不可对照的服务上打转。
+        detail: 橙色外环对应 sota-approach-workflow。它只在已有可运行、精度可复现的 baseline 之后启动。sota-scenario 构造可复现输入并定机判口径；profiling-instrumenter 采集 baseline 或本轮剖析；profile-analyzer 按拆解规格给出时间分布和逐算子实测/理论 gap；candidate 并行发现候选并起草 Plan；implementer 按 Plan 用单点 skill 实施一项优化并保留 enable 开关；reviewer 只复核不改代码，确认 Plan 是否真的生效、是否达到验收口径。一轮结束后带着新的剖析进入下一轮。基础流程建成 baseline 后，可以按用户意愿转入这条外环。
+      - name: Loop · Skill Reuse（按阶段技能复用）
+        order: 跨任务复用
+        tone: purple
+        path: plugin-sources.json → stage-needed skills → agent binding → community cake on same install surface
+        whyNeeded: 若每次任务都重新发明 AscendC tiling、精度标准或剖析步骤，插件矩阵无法复用。若一次加载全部技能，当前阶段的上下文会被无关文档淹没。
+        detail: 紫色框说明 Plugin 通过 plugin-sources.json 选择技能，Agents 只绑定该阶段需要的技能。原子技能包括 kvcache、fusion、graph、multi-stream、prefetch、SuperKernel 等；知识卡片包括 npu-arch、tiling 设计、API 实践和精度标准。单点请求由描述匹配直接激活原子 skill，不走六阶段插件。社区 cake（collaborative-agent-kernel-evolution）走同一安装与分发面，具体进化机制见 CAKE2 档案。这条环跨任务复用的是技能与安装面，而不是某一次模型的改造补丁。
+      zones:
+      - title: 泳道 1 · Task Intent（意图分流）
+        badge: 入口分流
+        detail: 左列先接收用户意图：算子开发、模型迁移、推理优化，以及图模式或 Runtime 场景，并且限定 Ascend NPU。Baseline check 查看 infer.sh 与 baseline_metadata.json。Route one workflow 要求只读一份工作流：optimize-workflow.md 或 sota-approach-workflow，不得同时读两份，也不得绕过工作流直接改代码。意图不明且已有 baseline 时，主 Agent 应先向用户澄清走固定阶段还是 profiling 探索。Plugin matrix 再按 AscendC 直调/注册、PyPTO 或社区 cake 选择具体插件。
+      - title: 泳道 2 · Plugin Orchestrator（插件编排）
+        badge: 主 Agent
+        detail: 第二列的 Primary agent 拥有端到端编排权，公开说明写明不得把全局编排下放，也不得亲自改代码。AGENTS.md + workflow 强制读取一份工作流，阶段顺序不能跳。Hooks & progress.md 做角色写保护，并把产物收进模型目录下的 agentic/，避免污染模型本身的代码与入口。Install surface 覆盖 OpenCode、Codex、Claude 等客户端，可用 npm 包或源码 init.sh 安装。这一列保证后面的角色是被工作流调度的，而不是在一次对话里自由换身份。
+      - title: 泳道 3 · Agent Roles（角色执行）
+        badge: 分工执行
+        detail: 第三列在基础流程中是 analyzer、implementer、reviewer。analyzer 只读，负责架构分析、并行策略、方案设计和性能解读。implementer 按已确认方案改代码、调试并自验证，探索路径还要求保留 enable 开关。reviewer 验证正确性、精度、性能和策略一致性，不重写补丁。探索流程另有 sota-* 角色：scenario、profiling-instrumenter、profile-analyzer、candidate、implementer、reviewer。角色拆开，是为了避免同一个 Agent 既改代码又宣布验收。
+      - title: 泳道 4 · Skills & CANN（技能与工具链）
+        badge: 领域能力
+        detail: 第四列提供 Atomic skills、DSL / language、Profiling tools 与 Knowledge cards。原子技能覆盖迁移、并行、KVCache、融合、量化、图模式、精度与运行时诊断，以及多流、预取和 SuperKernel。语言路径包括 AscendC、PyPTO、TileLang 与 Triton-Ascend。剖析侧用 model-infer-profiling 采集，用 perf-breakdown 做时间分布和逐算子 gap。知识卡片按阶段加载。这一列是 Agent 真正调用的领域能力，插件只负责编排，不把全部知识写进一次提示。
+      - title: 泳道 5 · Accept & Deliver（验收与交付）
+        badge: 双验收
+        detail: 最右列先做 Precision gate：乱码、NaN、全 EOS 直接 FAIL，并且必须确认代码确实跑到。NPU performance 要求在真实设备上测量；reviewer 口头 PASS 也不能跳过硬指标异常。Stage confirm 坚持分析→确认→实施→验证，失败回到 implementer。通过后以官方或社区插件形式交付，并留下 optimization_report.md。具体门禁随插件而变，CAKE 路径会对照参考实现做精度检查并在真实 NPU 上剖析；未通过的变体不会作为推荐实现。
+      endToEndRun:
+        scenario: 用户要把一个尚未在昇腾上跑通的 PyTorch 模型做成可服务的 NPU 推理：先建立可复现精度的 baseline，再视需要进入 profiling 探索；全程走 model-infer-optimize 插件，而不是让主 Agent 直接改代码。
+        steps:
+        - step: '1'
+          actor: Task Intent · Baseline check
+          action: 主 Agent 检查 infer.sh 是否可运行、是否已有 baseline_metadata.json。当前没有 baseline，因此只读取 optimize-workflow.md，不进入探索流程。
+        - step: '2'
+          actor: Plugin Orchestrator
+          action: 主 Agent 按 AGENTS.md 调度角色，hooks 限制只读角色写代码。阶段 0 由 analyzer 做模型分析，implementer 完成框架适配，reviewer 确认精度基线可复现。
+        - step: '3'
+          actor: Agent Roles · 固定阶段内环
+          action: 随后按并行、KVCache/FA、融合、量化、图模式推进。每一阶段都先分析、再请用户确认、再实施、再验证。reviewer 若判 FAIL，回到 implementer，不进入下一阶段。
+        - step: '4'
+          actor: Skills & CANN
+          action: 当前阶段只绑定需要的原子技能和知识卡片，例如并行阶段用 parallel-analysis / parallel-impl，KVCache 阶段用 kvcache。实现落在对应 DSL 或框架接入路径上。
+        - step: '5'
+          actor: Accept & Deliver
+          action: 每阶段都在真实 NPU 上核对精度与性能。输出不可读或硬指标异常直接 FAIL。全部固定阶段通过后，写下阶段总结和 optimization_report.md。
+        - step: '6'
+          actor: Loop 2 · Profiling Exploration
+          action: 若用户还要在 baseline 之上继续榨性能，再转入 sota 外环：采集剖析、拆解 gap、起草单点 Plan、保留 enable 开关实施，并由 reviewer 复核。未通过的变体不进入推荐交付。
   coreIdea:
     problem: 昇腾软件栈同时要做算子开发、模型迁移和推理优化，通用编码模型对 AscendC 并不熟悉，公开语料也远少于 CUDA/Triton。若每个任务都从零写工作流，精度对齐与性能调优很难复用。
     insight: CANNBot 作为 CANN 社区的 Infra 智能体层，用 Plugin 编排 Agents、Agents 绑定 Skills 的三层结构，把 AscendC/PyPTO/TileLang/Triton
