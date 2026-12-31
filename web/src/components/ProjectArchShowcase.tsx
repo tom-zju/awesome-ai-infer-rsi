@@ -21,6 +21,9 @@ export function ProjectArchShowcase({ diagram }: Props) {
   const titleId = useId();
   const src = diagramSrc(diagram.image);
   const kindLabel = diagram.kind === "official" ? "官方架构原图" : "基于原仓库/论文定制重绘";
+  const walkthrough = diagram.walkthrough;
+  const firstPrinciples = walkthrough.firstPrinciples;
+  const endToEndRun = walkthrough.endToEndRun;
 
   useEffect(() => {
     if (!open) return;
@@ -66,20 +69,57 @@ export function ProjectArchShowcase({ diagram }: Props) {
 
         <article className="arch-overview-callout">
           <h4>怎么看这张图</h4>
-          <p>{diagram.walkthrough.overview}</p>
+          <p>{walkthrough.overview}</p>
         </article>
 
+        {firstPrinciples ? (
+          <div className="arch-walkthrough-block">
+            <h4>从第一性原理看：为什么必须长成这个架构</h4>
+            <p className="arch-fp-lead">{firstPrinciples.lead}</p>
+            <div className="arch-constraint-list">
+              {firstPrinciples.constraints.map((constraint, index) => (
+                <article key={constraint.title} className="arch-constraint-card">
+                  <div className="arch-constraint-head">
+                    <span className="arch-zone-index">{index + 1}</span>
+                    <h5>{constraint.title}</h5>
+                  </div>
+                  <div className="arch-constraint-pair">
+                    <div className="arch-constraint-side">
+                      <p className="arch-constraint-kicker">底层约束</p>
+                      <p>{constraint.detail}</p>
+                    </div>
+                    <div className="arch-constraint-side response">
+                      <p className="arch-constraint-kicker">架构回应</p>
+                      <p>{constraint.designResponse}</p>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+            <aside className="arch-takeaway-callout">
+              <p className="arch-constraint-kicker">因此架构自然长成这样</p>
+              <p>{firstPrinciples.takeaway}</p>
+            </aside>
+          </div>
+        ) : null}
+
         <div className="arch-walkthrough-block">
-          <h4>核心闭环逐环拆解</h4>
+          <h4>核心闭环逐环深讲</h4>
           <div className="arch-loop-grid">
-            {diagram.walkthrough.loops.map((loop) => (
+            {walkthrough.loops.map((loop) => (
               <article key={loop.name} className={`arch-loop-card tone-${loop.tone}`}>
                 <div className="arch-loop-head">
                   <span className={`arch-tone-badge tone-${loop.tone}`}>{loop.order}</span>
                   <h5>{loop.name}</h5>
                 </div>
                 <p className="arch-loop-path">{loop.path}</p>
-                <p>{loop.detail}</p>
+                <p className="arch-loop-detail">{loop.detail}</p>
+                {loop.whyNeeded ? (
+                  <p className="arch-why-needed">
+                    <span>去掉这一环会怎样</span>
+                    {loop.whyNeeded}
+                  </p>
+                ) : null}
                 <span className="sr-only">色调 {TONE_LABEL[loop.tone]}</span>
               </article>
             ))}
@@ -87,9 +127,9 @@ export function ProjectArchShowcase({ diagram }: Props) {
         </div>
 
         <div className="arch-walkthrough-block">
-          <h4>子系统 / 泳道逐模块解读</h4>
+          <h4>子系统 / 泳道逐模块讲透</h4>
           <div className="arch-zone-grid">
-            {diagram.walkthrough.zones.map((zone, index) => (
+            {walkthrough.zones.map((zone, index) => (
               <article key={zone.title} className="arch-zone-card">
                 <div className="arch-zone-head">
                   <span className="arch-zone-index">{index + 1}</span>
@@ -101,6 +141,24 @@ export function ProjectArchShowcase({ diagram }: Props) {
             ))}
           </div>
         </div>
+
+        {endToEndRun ? (
+          <div className="arch-walkthrough-block">
+            <h4>跟着箭头走完一轮：端到端迭代走查</h4>
+            <p className="arch-e2e-scenario">{endToEndRun.scenario}</p>
+            <ol className="arch-e2e-timeline">
+              {endToEndRun.steps.map((item) => (
+                <li key={`${item.step}-${item.actor}`} className="arch-e2e-step">
+                  <span className="arch-e2e-index">{item.step}</span>
+                  <div>
+                    <h5>{item.actor}</h5>
+                    <p>{item.action}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
       </section>
 
       {open ? (

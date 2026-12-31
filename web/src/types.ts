@@ -53,6 +53,7 @@ export interface ArchitectureWalkthroughLoop {
   tone: ArchitectureLoopTone;
   path: string;
   detail: string;
+  whyNeeded?: string;
 }
 
 export interface ArchitectureWalkthroughZone {
@@ -61,10 +62,35 @@ export interface ArchitectureWalkthroughZone {
   detail: string;
 }
 
+export interface ArchitectureFirstPrinciplesConstraint {
+  title: string;
+  detail: string;
+  designResponse: string;
+}
+
+export interface ArchitectureFirstPrinciples {
+  lead: string;
+  constraints: ArchitectureFirstPrinciplesConstraint[];
+  takeaway: string;
+}
+
+export interface ArchitectureEndToEndStep {
+  step: string;
+  actor: string;
+  action: string;
+}
+
+export interface ArchitectureEndToEndRun {
+  scenario: string;
+  steps: ArchitectureEndToEndStep[];
+}
+
 export interface ArchitectureWalkthrough {
   overview: string;
+  firstPrinciples?: ArchitectureFirstPrinciples;
   loops: ArchitectureWalkthroughLoop[];
   zones: ArchitectureWalkthroughZone[];
+  endToEndRun?: ArchitectureEndToEndRun;
 }
 
 export interface ArchitectureDiagram {

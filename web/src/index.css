@@ -704,19 +704,144 @@ img, svg { max-width: 100%; }
 }
 .arch-overview-callout h4 { color: var(--accent); }
 .arch-overview-callout p { margin: 0; line-height: 1.75; }
-.arch-walkthrough-block { margin-top: 16px; }
-.arch-loop-grid,
-.arch-zone-grid {
+.arch-walkthrough-block { margin-top: 22px; }
+.arch-fp-lead {
+  margin: 0 0 14px;
+  line-height: 1.8;
+  color: var(--ink);
+}
+.arch-constraint-list {
+  display: grid;
+  gap: 12px;
+}
+.arch-constraint-card,
+.arch-takeaway-callout,
+.arch-e2e-scenario {
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.arch-constraint-card { padding: 16px 16px 14px; }
+.arch-constraint-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.arch-constraint-head h5 {
+  margin: 0;
+  font-size: 15px;
+}
+.arch-constraint-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+.arch-constraint-side {
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 13px;
+}
+.arch-constraint-side.response {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--line));
+}
+.arch-constraint-kicker {
+  margin: 0 0 6px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.arch-constraint-side p:last-child,
+.arch-takeaway-callout p:last-child,
+.arch-e2e-scenario,
+.arch-e2e-step p,
+.arch-loop-detail,
+.arch-zone-card p {
+  margin: 0;
+  line-height: 1.8;
+  color: var(--ink);
+}
+.arch-takeaway-callout {
+  margin-top: 12px;
+  padding: 14px 16px;
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--line));
+}
+.arch-loop-grid,
+.arch-zone-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
 }
 .arch-loop-card,
 .arch-zone-card {
   background: var(--bg-soft);
   border: 1px solid var(--line);
   border-radius: 14px;
-  padding: 14px;
+  padding: 16px 18px;
+}
+.arch-why-needed {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent-soft) 78%, var(--bg-elev));
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
+  line-height: 1.75;
+  color: var(--ink);
+}
+.arch-why-needed span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+.arch-e2e-scenario {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+}
+.arch-e2e-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+.arch-e2e-step {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+  position: relative;
+  padding: 0 0 18px;
+}
+.arch-e2e-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 32px;
+  bottom: 0;
+  width: 2px;
+  background: color-mix(in srgb, var(--accent) 28%, var(--line));
+}
+.arch-e2e-index {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--bg-elev);
+  font-size: 13px;
+  font-weight: 700;
+  z-index: 1;
+}
+.arch-e2e-step h5 {
+  margin: 6px 0 6px;
+  font-size: 14px;
 }
 .arch-loop-card.tone-blue { box-shadow: inset 3px 0 0 #2f6f8f; }
 .arch-loop-card.tone-orange { box-shadow: inset 3px 0 0 #b56a2b; }
@@ -758,11 +883,8 @@ img, svg { max-width: 100%; }
   line-height: 1.55;
   color: var(--accent);
 }
-.arch-loop-card p:last-of-type,
-.arch-zone-card p {
+.arch-loop-card p:last-of-type {
   margin: 0;
-  line-height: 1.7;
-  color: var(--ink);
 }
 .arch-zone-index {
   width: 22px;
@@ -919,7 +1041,7 @@ img, svg { max-width: 100%; }
   .topbar { padding: 0 12px; }
   .search-box { width: min(240px, 42vw); }
   .search-box kbd { display: none; }
-  .metric-row, .compare-list, .dossier-grid, .dossier-nav, .idea-callouts, .feature-grid, .arch-loop-grid, .arch-zone-grid {
+  .metric-row, .compare-list, .dossier-grid, .dossier-nav, .idea-callouts, .feature-grid, .arch-loop-grid, .arch-zone-grid, .arch-constraint-pair {
     grid-template-columns: 1fr;
   }
   .arch-figure-toolbar { flex-wrap: wrap; }
