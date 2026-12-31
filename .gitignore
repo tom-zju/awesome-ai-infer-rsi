@@ -1,0 +1,13 @@
+node_modules/
+web/node_modules/
+web/dist/
+.DS_Store
+*.log
+.env
+.env.*
+.vite/
+web/.vite/
+coverage/
+.idea/
+.vscode/
+*.tsbuildinfo

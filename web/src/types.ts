@@ -1,0 +1,77 @@
+export type LayerId = "L4" | "L3A" | "L3B" | "L2" | "L1";
+
+export type PrStatus = "MERGED" | "OPEN" | "CLOSED" | string;
+
+export interface UpstreamPr {
+  label: string;
+  url: string;
+  status: PrStatus;
+  liveStatus?: string | null;
+  merged?: boolean;
+  title?: string | null;
+}
+
+export interface ProjectMetrics {
+  host: string | null;
+  stars: number | null;
+  pushedAt: string | null;
+  archived: boolean;
+  license: string | null;
+  skipped: boolean;
+  htmlUrl: string;
+  fetchedAt: string | null;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  tag: string;
+  layer: LayerId;
+  layerLabel: string;
+  org: string;
+  positioning: string;
+  mechanism: string;
+  ecosystem: string;
+  hardware: string[];
+  engines: string[];
+  results: string;
+  repoUrl: string;
+  repoLabel: string;
+  statusNote: string;
+  upstreamPrs?: UpstreamPr[];
+  metrics: ProjectMetrics;
+}
+
+export interface LayerMeta {
+  id: LayerId;
+  label: string;
+  shortLabel: string;
+  title: string;
+  filterLabel: string;
+}
+
+export interface Catalog {
+  generatedAt: string;
+  metricsGeneratedAt: string | null;
+  meta: {
+    title?: string;
+    titleZh?: string;
+    repo?: string;
+    pages?: string;
+    description?: string;
+  };
+  layers: LayerMeta[];
+  projects: Project[];
+}
+
+export type LayerFilter = "全部" | "L4" | "L3 现有引擎" | "L3 专用生成" | "L2 算子优化" | "L1 评测验证";
+export type HardwareFilter = "NVIDIA" | "AMD" | "华为昇腾" | "Apple" | "国产加速卡";
+export type EngineFilter = "vLLM" | "SGLang" | "PyTorch" | "FlashInfer";
+
+export interface Filters {
+  layer: LayerFilter;
+  hardware: HardwareFilter | null;
+  engine: EngineFilter | null;
+  mergedOnly: boolean;
+  query: string;
+}

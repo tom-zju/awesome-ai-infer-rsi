@@ -1,0 +1,100 @@
+name: 提交项目或上游 PR
+description: 提交新的 AI Infer RSI 项目，或更新已收录项目的上游 PR / 状态。
+title: "[Submit]: "
+labels: ["submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢贡献。请只填写可公开核验的信息。维护者会把通过核验的条目写入 `data/projects.yaml`。
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 提交类型
+      options:
+        - 新增项目
+        - 更新已有项目
+        - 补充或更新上游 PR
+        - 修正链接或元数据
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: 项目名称
+      placeholder: 例如 InferRSI
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: 所属层级
+      options:
+        - L4 服务系统层
+        - L3A 现有推理引擎优化
+        - L3B 专用推理引擎自主生成
+        - L2 算子优化（Kernel）
+        - L1 推理评测系统
+        - 不确定，请维护者判断
+    validations:
+      required: true
+  - type: input
+    id: org
+    attributes:
+      label: 机构 / 组织
+      placeholder: 例如 MIT-HAN-Lab
+    validations:
+      required: true
+  - type: input
+    id: repo
+    attributes:
+      label: 开源仓库 URL
+      description: GitHub 或 GitCode 等公开仓库地址。
+      placeholder: https://github.com/org/repo
+    validations:
+      required: true
+  - type: textarea
+    id: positioning
+    attributes:
+      label: 定位
+      description: 一句话说明项目解决什么问题。
+    validations:
+      required: true
+  - type: textarea
+    id: mechanism
+    attributes:
+      label: 核心 RSI 机制或评测防作弊机制
+    validations:
+      required: true
+  - type: textarea
+    id: ecosystem
+    attributes:
+      label: 生态与硬件覆盖
+      placeholder: 硬件、引擎、运行时
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: 实测成绩、论文或榜单
+      description: 请附可核验来源。
+    validations:
+      required: true
+  - type: textarea
+    id: upstream
+    attributes:
+      label: 上游 PR（可选）
+      description: 每行一条，格式：`label | url | MERGED/OPEN/CLOSED`
+      placeholder: |
+        sglang#41071 | https://github.com/sgl-project/sglang/pull/41071 | MERGED
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 核验确认
+      options:
+        - label: 仓库链接当前可公开访问
+          required: true
+        - label: 未虚构 Star、论文编号或上游 PR
+          required: true
+        - label: 我理解最终条目以 data/projects.yaml 为准
+          required: true
