@@ -71,38 +71,146 @@
       "integration": "以独立服务栈交付，提供 Docker 运行时镜像与 Agent 可执行的部署 skill，面向 Claude Code、Codex 等 harness。仓库主体为 MIT，引擎与路由核心沿用 SGLang 的 Apache-2.0。适合作为 Agent 服务集群，而不是给 vLLM/SGLang 打补丁的插件。",
       "limitations": "擅长在线适配 Agent 负载的调度、P/D 分离与 KV 保留。它不是离线源码改写型 RSI harness，也不负责自动生成 Kernel 或把优化沉淀为上游引擎 PR。当前公开材料聚焦 NVIDIA GB300/H200 等集群与 DeepSeek、GLM 等模型。",
       "architecture": {
+        "summary": "在线 Agent 请求先经路由器按代价模型分到 Prefill/Decode 节点，规划器根据实时负载改角色配比；共享 KV 记忆层与 SLO 回放验收把漂移信号送回规划，形成无需重启的服务闭环。",
         "nodes": [
           {
             "id": "n1",
             "label": "Agent 负载",
-            "sublabel": "在线轨迹",
-            "role": "input"
+            "sublabel": "在线轨迹与分支",
+            "role": "input",
+            "stage": "main",
+            "detail": "接入 Claude Code、Codex 等 harness 的多轮请求，并携带 agent 身份与分支生命周期。路由器据此识别哪些 KV 仍会被子代理或后续工具调用复用。"
           },
           {
             "id": "n2",
-            "label": "自适应规划",
-            "sublabel": "P/D 与路由",
-            "role": "optimizer"
+            "label": "在线规划器",
+            "sublabel": "P/D 配比与路由",
+            "role": "planner",
+            "stage": "main",
+            "detail": "用覆盖子代理与上下文管理的代价模型预测 Prefill/Decode 压力，决定节点角色与请求放置。它消费实时负载与 SLO 反馈，输出角色切换指令与路由决策。"
           },
           {
             "id": "n3",
-            "label": "SLO 验收",
-            "sublabel": "延迟与错误",
-            "role": "verifier"
+            "label": "对称执行引擎",
+            "sublabel": "Prefill / Decode",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "节点在数秒内切换 Prefill 与 Decode 角色且无需重启，执行引擎沿用并收窄 SGLang 路径。输出是完成的 token 流，以及供规划器拟合的迭代时间样本。"
           },
           {
             "id": "n4",
-            "label": "角色热切换",
-            "sublabel": "无需重启",
-            "role": "output"
+            "label": "SLO 回放验收",
+            "sublabel": "延迟与吞吐",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "用真实 Agent 轨迹核对延迟、错误率与吞吐，确认在线自适应没有牺牲正确性。未达标的负载形态会回灌规划器，而不是被记成一次成功的角色切换。"
+          },
+          {
+            "id": "s1",
+            "label": "共享 KV 记忆层",
+            "sublabel": "主机池 + RDMA L2",
+            "role": "memory",
+            "stage": "support",
+            "detail": "KV 与计算角色解耦，留在共享主机内存与 Unified Shared L2 中供各节点读取。Agent 感知的驱逐策略丢掉失效分支，保留仍会复用的前缀。"
+          },
+          {
+            "id": "s2",
+            "label": "部署与轨迹库",
+            "sublabel": "镜像与轨迹",
+            "role": "memory",
+            "stage": "support",
+            "detail": "运行时镜像、部署 skill 与公开 Agent 轨迹构成工程支撑。复现与诊断都走同一套回放协议，避免每次上线都重新发明压测方法。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "轨迹与分支信号"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "角色与路由决策"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "延迟与错误样本"
+          },
+          {
+            "from": "s1",
+            "to": "n3",
+            "label": "共享 KV 读取"
+          },
+          {
+            "from": "n2",
+            "to": "s1",
+            "label": "保留/驱逐指令"
+          },
+          {
+            "from": "s2",
+            "to": "n4",
+            "label": "回放负载"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
+          "from": "n4",
           "to": "n2",
-          "label": "负载漂移回灌规划"
+          "label": "负载漂移回灌规划",
+          "detail": "SLO 回放若显示 TTFT/TPOT 或 Goodput 偏离，规划器重新拟合代价模型并调整 P/D 配比与路由，而不是改写引擎源码。"
         }
       },
+      "coreIdea": {
+        "problem": "多智能体推理会把长上下文、子代理分叉和上下文压缩叠在同一服务集群上，静态 Prefill/Decode 切分很容易同时拖垮 TTFT 与吞吐。人工按峰值负载预留角色、或让通用 LLM Agent 离线改引擎源码，都跟不上在线轨迹里不断变化的分支生命周期与 KV 复用模式。",
+        "insight": "Evolving Infra 把计算角色分配与 KV 管理解耦，让节点在数秒内于 Prefill/Decode 间切换且无需重启；再用覆盖子代理与上下文管理的代价模型在线预测负载，并由 Agent 感知的分布式 KV 管理器按分支信号保留或驱逐缓存。",
+        "principles": [
+          {
+            "title": "角色与 KV 解耦",
+            "detail": "计算分配不再绑死某块卡上的 KV。节点切换角色时，KV 留在共享主机内存池，所有节点都能读取，因此在线改 P/D 配比的代价从“重启+搬权重”降到秒级角色切换。"
+          },
+          {
+            "title": "Agent 代价模型",
+            "detail": "规划器与路由器共用覆盖子代理分叉和上下文压缩的代价模型，按当前轨迹预测 Prefill/Decode 压力，而不是套用对话式请求的静态长度分布。"
+          },
+          {
+            "title": "分支感知 KV 保留",
+            "detail": "上下文管理信号驱动 KV 传输与驱逐：被 compaction 替换的历史、已结束子代理的上下文会被丢掉，仍会被后续工具调用复用的分支 KV 则留下。"
+          },
+          {
+            "title": "纯在线自适应",
+            "detail": "系统在运行中拟合迭代时间模型并调整 P/D 分割，公开材料强调无需离线 profiling。验证看的是真实 Agent 轨迹回放上的 SLO、错误率与吞吐。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "对称动态 P/D",
+          "tag": "架构设计",
+          "detail": "Prefill 与 Decode 节点可按负载对称切换，公开 GB300 案例给出 7P:5D 与 5P:7D 且无需搬权重。这让 Agent 流量从“长提示突发”切到“长解码”时，集群不必整组重启。"
+        },
+        {
+          "title": "统一共享 L2 KV",
+          "tag": "工程落地",
+          "detail": "Mooncake GPUDirect RDMA 共享 L2、UnifiedRadixCache 与主机去重池把 KV 做成集群可读的记忆层。角色热切换时缓存不必跟着节点搬家，长会话与子代理才能真正复用。"
+        },
+        {
+          "title": "Agent 轨迹验收",
+          "tag": "验证门控",
+          "detail": "用 Claude Code、Putnam、OSWorld 等真实轨迹回放核对 TTFT/TPOT/Goodput 与错误率。它验证的是在线服务是否守住 SLO，而不是离线裁判给源码补丁打分。"
+        },
+        {
+          "title": "Agent 原生部署",
+          "tag": "工程落地",
+          "detail": "仓库提供 AGENTS.md、Docker 运行时镜像和按任务拆分的 skill，编码 Agent 可按步骤部署、接 harness、复现基准。适合把 Evolving Infra 当成 Agent 服务集群来落地。"
+        },
+        {
+          "title": "在线路由与规划",
+          "tag": "硬件适配",
+          "detail": "Rust 路由器按 cost(q,c) 与分层 SPTF 放置请求，规划器在线拟合迭代时间并改 P/D 分割。公开结果覆盖 GB300/H200 等 NVIDIA 集群与 DeepSeek、GLM、Kimi 等模型。"
+        }
+      ],
+      "differentiator": "同层的 RedRSI-Serve / RedRSI-RL 走离线或作业内的源码与配置 RSI，AISimulate 走部署前仿真搜索。EvolvingInfra 改的是在线服务系统自己的角色、路由与 KV，不改写引擎补丁、也不生成 Kernel。若瓶颈是 Agent 负载下的 P/D 失衡与 KV 复用失败，应优先选它；若要给 vLLM/SGLang 合入生产补丁，则看 RedRSI-Serve 或 Hyperloom。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -151,43 +259,152 @@
         }
       ],
       "architecture": {
+        "summary": "生产基线锁定后，领域专家在热替换引擎上并行提交补丁，无损门禁与时长感知调度决定是否接纳；通过的补丁进入场景引擎包，外环再审计轨迹并更新工作流与硬件记忆。",
         "nodes": [
           {
             "id": "n1",
             "label": "生产基线",
-            "sublabel": "锁定 SLO",
-            "role": "input"
+            "sublabel": "锁定 SLO 与引擎",
+            "role": "input",
+            "stage": "main",
+            "detail": "从最小基线或现网引擎快照出发，锁定吞吐、延迟 SLO 与 Roofline 参照。后续所有试验都对照这一冻结基线，避免漂移的对照面。"
           },
           {
             "id": "n2",
-            "label": "专家内环",
-            "sublabel": "Kernel 与调度",
-            "role": "optimizer"
+            "label": "专家工作流池",
+            "sublabel": "并行领域求解",
+            "role": "planner",
+            "stage": "main",
+            "detail": "按当前瓶颈拉起 Kernel、调度、计算图等专家，并动态增减角色。它把任务分到隔离 worktree，收集候选补丁与试验时长。"
           },
           {
             "id": "n3",
-            "label": "无损门禁",
-            "sublabel": "位级保真",
-            "role": "verifier"
+            "label": "热更新验证",
+            "sublabel": "Tier-1/2/3 试验",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "在 RSI 适配引擎上原地刷新策略、替换代码/图或复用常驻缓存，测量候选相对基线的服务指标。输出是带时延与吞吐的试验记录。"
           },
           {
             "id": "n4",
-            "label": "热更新补丁",
-            "sublabel": "场景引擎",
-            "role": "output"
+            "label": "无损门禁",
+            "sublabel": "位级或噪声底",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "主机与调度改动要求位级一致，低精度 Kernel 落在校准噪声底内。失败则回滚 worktree，成功才写入 accepted ledger。"
+          },
+          {
+            "id": "s1",
+            "label": "硬件经验记忆",
+            "sublabel": "按芯片归档规则",
+            "role": "memory",
+            "stage": "support",
+            "detail": "外环把跨运行轨迹蒸馏成带前置条件的硬件范围 Markdown 经验。后续会话先读这些规则，再决定专家与工作流，而不是从零摸索。"
+          },
+          {
+            "id": "s2",
+            "label": "场景引擎交付",
+            "sublabel": "patch + 启动包",
+            "role": "output",
+            "stage": "support",
+            "detail": "干净停机且至少一次试验被接纳时，导出可复用补丁与启动包。交付物是引擎层优化，不是改过的模型权重。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "基线与瓶颈画像"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "候选补丁"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "精度+时延样本"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "接纳后导出"
+          },
+          {
+            "from": "s1",
+            "to": "n2",
+            "label": "经验读写"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "轨迹沉淀"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "失败回滚 · 通过沉淀"
-        },
-        "outerLoop": {
           "from": "n4",
           "to": "n2",
-          "label": "元进化：更新工作流与记忆"
+          "label": "失败回滚 · 通过沉淀",
+          "detail": "未过无损门禁的补丁回滚，专家根据失败证据改下一轮方案；通过的补丁更新当前最佳并继续搜索。"
+        },
+        "outerLoop": {
+          "from": "s2",
+          "to": "n2",
+          "label": "元进化：更新工作流与记忆",
+          "detail": "外环审计跨运行轨迹，调整专家选择、工作流阶段与硬件记忆；只有不破坏已验证 Pareto 前沿的更新才会留下。"
         }
       },
+      "coreIdea": {
+        "problem": "生产 LLM/VLM 服务同时受 Kernel、计算图、调度和集合通信牵制，冷重启引擎会把每次试验拖到分钟级。只让单个编码 Agent 改一处代码，既覆盖不了跨层瓶颈，也很难在不改权重的前提下守住数值保真。",
+        "insight": "RedRSI-Serve 用领域专家并行求解的内环加上审计轨迹的外环，配合多级原地热更新运行时，把候选补丁的验证从冷启动变成策略刷新、代码/图替换和常驻缓存。零信任沙箱只允许改服务引擎层，无损门禁决定补丁能否留下。",
+        "principles": [
+          {
+            "title": "双环自进化",
+            "detail": "内环由 Kernel、计算图/投机解码、调度、模型层与集合通信等专家并行改引擎，并可按瓶颈增减角色。外环审计跨运行轨迹，更新专家选择、工作流阶段和按硬件归档的经验记忆。"
+          },
+          {
+            "title": "多级热更新",
+            "detail": "Tier-1 约 1 秒刷新策略，Tier-2 约 10 秒替换代码与图，Tier-3 用常驻缓存避免权重与编译图反复落盘。官方材料给出单次试验周转由约 188.3 秒降到 23.9 秒。"
+          },
+          {
+            "title": "零信任无损门禁",
+            "detail": "沙箱写保护模型权重、流量 harness 与黄金参考。主机/调度改动要求位级一致，低精度 Kernel 必须落在校准噪声底内；失败补丁回滚，不进入交付。"
+          },
+          {
+            "title": "时长感知验证调度",
+            "detail": "验证任务按最短作业优先并带线性老化，让快速热评估排在拓扑重启之前，同时避免长任务饿死。CPU 侧 AST 检查与编译可与加速器运行重叠。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "跨引擎热替换运行时",
+          "tag": "工程落地",
+          "detail": "提供 SGLang、vLLM、vLLM-Ascend 以及昆仑芯 P800、平头哥 PPU 的 hot-swap 基座。控制面把已安装引擎快照到隔离 worktree，不改全局 site-packages。"
+        },
+        {
+          "title": "专家并行内环",
+          "tag": "搜索进化",
+          "detail": "多领域专家在隔离引擎树上并行提交候选，调度器按试验时长安排验证。这样可以把 Kernel 与调度瓶颈同时推进，而不是串行等一个 Agent 想完所有层。"
+        },
+        {
+          "title": "端到端无损验收",
+          "tag": "验证门控",
+          "detail": "验收看服务吞吐与延迟 SLO，同时卡住数值保真。未过门禁的补丁不会写进交付目录，避免把“更快但漂了”的实现送上生产。"
+        },
+        {
+          "title": "硬件范围经验记忆",
+          "tag": "架构设计",
+          "detail": "外环把带前置条件的 Markdown 经验按硬件沉淀，供后续运行复用。记忆更新走单调 Pareto 回滚，防止一次失败审计把已验证规则冲掉。"
+        },
+        {
+          "title": "场景引擎包交付",
+          "tag": "工程落地",
+          "detail": "成果以公开上游基线加 engine.patch 与双语变更说明发布，覆盖多个生产场景。使用者可以复现论文补丁，而不必先跑完整 RSI 会话。"
+        }
+      ],
+      "differentiator": "同层里 EvolvingInfra 做在线角色与 KV 自适应，RedRSI-RL 做 RL 训推作业内热调优，AISimulate 做部署前仿真。RedRSI-Serve 面向已上线的 LLM/VLM 服务，在不改权重的前提下演进引擎补丁，并覆盖 NVIDIA 与多种国产加速器。若目标是生产服务的全栈无损加速与热更新，选它；若只是集群调度或离线配参，不必上这套 RSI 控制面。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -234,43 +451,152 @@
         }
       ],
       "architecture": {
+        "summary": "作业画像进入可进化工作流后，并行专家在独立 worktree 改训推栈，Relax 热调优与红线门禁决定是否保留；记忆库与外环再根据调度指标改下一轮工作流。",
         "nodes": [
           {
             "id": "n1",
             "label": "作业画像",
             "sublabel": "Relax 全链路",
-            "role": "input"
+            "role": "input",
+            "stage": "main",
+            "detail": "采集 Megatron 训练、SGLang Rollout、Ray 编排与权重同步的基线步时或吞吐。每个配方同时冻结可改范围与红线不变量。"
           },
           {
             "id": "n2",
-            "label": "并行专家",
-            "sublabel": "分区改代码",
-            "role": "optimizer"
+            "label": "工作流规划器",
+            "sublabel": "分区与检查",
+            "role": "planner",
+            "stage": "main",
+            "detail": "按记忆库与上一轮调度指标分配 Agent 负责的代码分区，并决定是否先做少卡预检。输出是本轮 DAG 任务与验收清单。"
           },
           {
             "id": "n3",
-            "label": "红线门禁",
-            "sublabel": "奖励与数值",
-            "role": "verifier"
+            "label": "并行专家执行",
+            "sublabel": "worktree 改代码",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "各专家在独立 Git worktree 实现候选，热调优客户端在作业保持运行时测量受支持变更。有希望的改动再合并做联合验证。"
           },
           {
             "id": "n4",
-            "label": "记忆沉淀",
-            "sublabel": "热调优补丁",
-            "role": "output"
+            "label": "红线门禁",
+            "sublabel": "奖励、损失与数值",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "对照场景基线检查 reward/loss、前向对齐或新目标的数值正确性。未过门禁则回滚，不进入导出补丁。"
+          },
+          {
+            "id": "s1",
+            "label": "双记忆库",
+            "sublabel": "基础设施 + 编排",
+            "role": "memory",
+            "stage": "support",
+            "detail": "保存跨运行的基础设施发现与 RSI 编排经验。外环读取这些记录来改工作流阶段，而不是每轮从空白提示开始。"
+          },
+          {
+            "id": "s2",
+            "label": "Relax 热调优面",
+            "sublabel": "作业内试验",
+            "role": "optimizer",
+            "stage": "support",
+            "detail": "在 worker 与模型状态留在内存时测试候选算子或配置。它把试验从冷重启里解放出来，但只覆盖运行时已支持的变更面。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "基线与红线"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "分区任务"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选与测量"
+          },
+          {
+            "from": "s2",
+            "to": "n3",
+            "label": "热调优通道"
+          },
+          {
+            "from": "s1",
+            "to": "n2",
+            "label": "经验读写"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "验收记录"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "未过门禁则回滚"
+          "from": "n4",
+          "to": "n3",
+          "label": "未过门禁则回滚",
+          "detail": "红线或场景验收失败时丢弃该候选，专家根据曲线或数值证据改下一轮实现，作业本身尽量保持运行。"
         },
         "outerLoop": {
-          "from": "n4",
+          "from": "s1",
           "to": "n2",
-          "label": "元进化：改工作流阶段"
+          "label": "元进化：改工作流阶段",
+          "detail": "外环根据排队、重复改文件等调度指标修订工作流阶段与检查；记忆库把有效编排留给后续 RL 跑次。"
         }
       },
+      "coreIdea": {
+        "problem": "后训练与 RL 把 Megatron 训练、SGLang Rollout、Ray 编排和在线权重同步绑在同一作业里，静态启动配置会让每次试验都付出冷重启代价。论文指出静态冷重启可占试验墙钟时间的 34%–86%，单 Agent 顺序改代码既慢又容易互相踩文件。",
+        "insight": "RedRSI-RL 让并行专家在各自 Git worktree 里改训推栈的不同分区，再用 Relax 引擎内热调优在作业保持运行、模型状态留在内存时测试候选。外环根据调度指标改工作流阶段与检查，记忆库把基础设施发现留给后续运行。",
+        "principles": [
+          {
+            "title": "分区并行改栈",
+            "detail": "内环 Agent 分别改算子、并行策略与 Rollout 配置，先在部分加速器上单测，再合并有希望的改动做联合验证。这样可以重叠“写代码”和“上卡测量”。"
+          },
+          {
+            "title": "引擎内热调优",
+            "detail": "Relax autotuning 客户端可在 worker 保持运行时测试受支持的算子或配置变更。数值检查与性能测量共同决定是否保留，从而避开大部分冷重启开销。"
+          },
+          {
+            "title": "场景化红线验收",
+            "detail": "DAPO/ReTool 对照 reward 与 loss 曲线，新模型先做权重映射与前向对齐，Clip-Cov 先核数值正确性。用户红线不变量始终开启，未过门禁的改动不会保留。"
+          },
+          {
+            "title": "工作流外环进化",
+            "detail": "若 Agent 反复改同一批文件，规划器下一轮会改分区；若试验在排队等整节点，就先加少卡检查。Clip-Cov 消融中，允许改工作流比固定工作流吞吐更高。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "Relax 训推共设计",
+          "tag": "架构设计",
+          "detail": "框架默认对接独立 Relax 仓库，覆盖 SGLang Rollout 与 Megatron actor 训练全链路。优化对象是后训练基础设施，而不是单独的推理服务进程。"
+        },
+        {
+          "title": "DAG 调度重叠",
+          "tag": "工程落地",
+          "detail": "控制器在部分 Agent 写代码时，让调度器对其他候选做硬件检查，再合并有希望的变更。公开材料用并行节省的时间说明这种重叠的价值。"
+        },
+        {
+          "title": "配方化场景入口",
+          "tag": "工程落地",
+          "detail": "DAPO、ReTool、Phi-4-mini、Clip-Cov 等配方各自定义可改范围与验收。工程师可以带着现成训练命令启动，而不必先重写整套 RL 框架。"
+        },
+        {
+          "title": "运行中可转向",
+          "tag": "搜索进化",
+          "detail": "作业进行中可用 direct 指令把注意力转到 actor update 等热点。结束后导出指标与最佳优化补丁，便于把一次 RSI 跑次变成可审查产物。"
+        },
+        {
+          "title": "跨硬件案例",
+          "tag": "硬件适配",
+          "detail": "主实验在 NVIDIA 多卡 RL 集群；另有 16 张 Ascend 910C 上的 Qwen4-SFT 案例，先过四项接入检查再调吞吐。热调优只覆盖运行时已支持的算子与配置面。"
+        }
+      ],
+      "differentiator": "同层 RedRSI-Serve 优化的是在线推理服务补丁，EvolvingInfra 做 Agent 服务的在线调度，AISimulate 做部署仿真。RedRSI-RL 盯住 Relax 栈上的 RL/后训练作业，用热调优和可进化工作流缩短试验周转。若瓶颈在 rollout、权重同步或训练步时，选它；若只是在线 serving 的 P/D 或引擎 Kernel，应看另外三个项目。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -308,38 +634,146 @@
       "integration": "NVIDIA Dynamo 生态中的独立仿真与配置工具，可单独安装引擎，也可按迁移指南从 AIConfigurator 切换。适合部署前选型；商用边界跟随其公开发布与文档。",
       "limitations": "擅长离线预测服务行为并搜索并行/批处理/PD 配置。它不改写 vLLM/SGLang 源码，也不做 Kernel 进化；仿真精度受已采集硬件与模型覆盖限制，不能替代目标集群上的最终验收。",
       "architecture": {
+        "summary": "部署约束进入仿真器后，搜索器在 FPM 测量库上评估并行与 PD 方案，精度校准对照实测，最终给出可复核的推荐配置。",
         "nodes": [
           {
             "id": "n1",
             "label": "部署约束",
-            "sublabel": "模型与集群",
-            "role": "input"
+            "sublabel": "模型、集群与 SLO",
+            "role": "input",
+            "stage": "main",
+            "detail": "输入模型配置、硬件平台、并行候选与服务目标。这些约束决定搜索空间，也决定需要拉取哪一份测量数据。"
           },
           {
             "id": "n2",
-            "label": "仿真搜索",
-            "sublabel": "并行与 PD",
-            "role": "optimizer"
+            "label": "配置搜索器",
+            "sublabel": "随机或贝叶斯",
+            "role": "planner",
+            "stage": "main",
+            "detail": "在仿真反馈下探索并行切分、批处理与 PD 分离组合。它消费预测延迟与吞吐，输出下一批待评估配置。"
           },
           {
             "id": "n3",
-            "label": "精度校准",
-            "sublabel": "对照实测",
-            "role": "verifier"
+            "label": "系统仿真引擎",
+            "sublabel": "服务行为预测",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "用算子测量与系统模型估计候选配置的服务指标。搜索不必拉起真实 GPU 集群，但预测质量取决于测量覆盖。"
           },
           {
             "id": "n4",
-            "label": "推荐配置",
-            "sublabel": "离线交付",
-            "role": "output"
+            "label": "精度校准",
+            "sublabel": "对照实测页",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "用 E2E 与 FPM 精度材料核对仿真是否偏离实测。偏差过大时回灌搜索或标记该平台尚未校准。"
+          },
+          {
+            "id": "s1",
+            "label": "FPM 测量库",
+            "sublabel": "哈希校验数据集",
+            "role": "memory",
+            "stage": "support",
+            "detail": "版本化算子延迟与模型配置按 commit 钉扎并校验哈希。它是仿真可复核的知识底座，而不是 Agent 自己改写的经验池。"
+          },
+          {
+            "id": "s2",
+            "label": "推荐配置交付",
+            "sublabel": "离线选型结果",
+            "role": "output",
+            "stage": "support",
+            "detail": "输出建议的并行、批处理与分离式部署方案，供工程师在目标集群上做最终验收。它不替代上线后的实测。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "约束与搜索空间"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "候选配置"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "预测指标"
+          },
+          {
+            "from": "s1",
+            "to": "n3",
+            "label": "算子延迟读取"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "校准后推荐"
+          },
+          {
+            "from": "n1",
+            "to": "s1",
+            "label": "选择数据版本"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
+          "from": "n4",
           "to": "n2",
-          "label": "偏差回灌搜索"
+          "label": "偏差回灌搜索",
+          "detail": "若仿真与实测偏差超出可接受范围，搜索器避开未校准区域或改用更保守的配置，而不是把未复核数字直接交付。"
         }
       },
+      "coreIdea": {
+        "problem": "大规模推理部署要在并行切分、批处理和 PD 分离之间做配置搜索，真机拉起集群成本高。只靠经验或让 Agent 直接改引擎，既难复核仿真数字，也容易在错误的硬件/模型覆盖上给出过度自信的推荐。",
+        "insight": "AISim（仓库名 AISimulate）作为 AIConfigurator 的继任者，用可哈希校验的算子测量库做系统级性能仿真，在离线阶段比较并行、批处理与分离式部署策略。精度页对照仿真与实测，数据集要求钉扎 commit SHA。",
+        "principles": [
+          {
+            "title": "仿真代替拉集群",
+            "detail": "搜索在仿真器内评估候选配置，不必为每个并行或 PD 方案拉起完整 GPU 服务集群。这把部署前选型的试验成本从“占满集群”降到“查测量库+跑模型”。"
+          },
+          {
+            "title": "FPM 测量可复核",
+            "detail": "算子延迟来自 Hugging Face 上的版本化 FPM 库，运行时校验文件哈希并按 commit 缓存。这样可以防止“仿真数字无法追溯到某次测量”。"
+          },
+          {
+            "title": "贝叶斯配置推荐",
+            "detail": "基础安装支持预测与随机搜索；默认 recommend 路径使用贝叶斯优化在约束下搜索更强配置。输出是可部署的并行/批处理/PD 建议，而不是引擎源码补丁。"
+          },
+          {
+            "title": "精度页校准",
+            "detail": "端到端与 FPM 精度页把仿真和实测放在一起对照。偏差会回灌搜索或提示覆盖不足，最终验收仍要回到目标集群。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "独立仿真引擎",
+          "tag": "架构设计",
+          "detail": "可不依赖 Dynamo 单独安装仿真引擎，同时保留 Replay 与 Sweeper。适合在真正部署前比较多种服务拓扑。"
+        },
+        {
+          "title": "从 AIC 迁移",
+          "tag": "工程落地",
+          "detail": "官方将 AIConfigurator 转为维护态，新特性迁到 AISim，并提供命令与 API 映射。已有 AIC 工作流可以按迁移指南切换。"
+        },
+        {
+          "title": "数据钉扎与离线缓存",
+          "tag": "验证门控",
+          "detail": "默认解析 aisim-data 到单一 commit，校验哈希后缓存。离线环境可预取后设置离线模式，避免推荐结果随未钉扎数据漂移。"
+        },
+        {
+          "title": "多框架服务建模",
+          "tag": "评测范式",
+          "detail": "性能建模方法继承 AIConfigurator 论文对多框架 LLM serving 的配置优化思路。它预测的是服务行为，不是 Kernel 微基准分数。"
+        },
+        {
+          "title": "硬件与模型覆盖表",
+          "tag": "硬件适配",
+          "detail": "支持矩阵列出已采集的硬件与特性。仿真精度受这些覆盖限制，未收录的平台不能把推荐配置直接当成最终验收。"
+        }
+      ],
+      "differentiator": "同层 EvolvingInfra 在线改服务角色，RedRSI-Serve/RL 用 Agent 改引擎或训推栈。AISimulate 不改源码、不进化 Kernel，只在部署前用仿真搜索并行与 PD 配置。若问题是“这套模型和集群该怎么切”，先用它；若问题是“现网引擎怎样在保真前提下变快”，应看 RSI 补丁类项目。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -380,36 +814,94 @@
       "integration": "MIT 许可的独立 CLI harness，支持 vLLM、SGLang、xDiT，面向 Instinct 与部分 Radeon。LLM 后端包括 Claude、Codex 与可选 DeepSeek Harness；已验证优化以 PR 形式进入上游引擎。",
       "limitations": "擅长 AMD GPU 上的现有引擎端到端优化与上游合入。它不生成专用新引擎，也不覆盖 NVIDIA/昇腾作为一等平台；未在兼容矩阵中的 GPU 即使能跑也属未验证范围。",
       "architecture": {
+        "summary": "会话先测库存基线并剖析瓶颈，多专家在独立分支搜索框架与 Kernel 改动，端到端验收通过后写入 Recipe 库并形成上游 PR；失败候选被噪声门丢弃。",
         "nodes": [
           {
             "id": "n1",
-            "label": "负载剖析",
-            "sublabel": "瓶颈定位",
-            "role": "input"
+            "label": "Prelude 基线",
+            "sublabel": "剖析与噪声门",
+            "role": "input",
+            "stage": "main",
+            "detail": "测量库存基线作为后续对照锚点，并采集 profile 让专家知道时间花在哪里。同时回放 Recipe KB 中最接近的历史配方。"
           },
           {
             "id": "n2",
-            "label": "多专家搜索",
-            "sublabel": "框架+Kernel",
-            "role": "optimizer"
+            "label": "Judge 调度",
+            "sublabel": "分支去留与预算",
+            "role": "planner",
+            "stage": "main",
+            "detail": "定期或在事件触发时读取各分支测得进展与剩余预算，决定测试并发、停枝或开新枝。它分配注意力，但不代替测量做保留决定。"
           },
           {
             "id": "n3",
-            "label": "端到端验收",
-            "sublabel": "精度+吞吐",
-            "role": "verifier"
+            "label": "专家探索树",
+            "sublabel": "框架 + Kernel",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "专家在独立 worktree 提交候选，工具箱在新鲜沙箱做端到端测量。集成枝收集合得住的改动，供 FINAL 与最佳单枝比较。"
           },
           {
             "id": "n4",
-            "label": "Recipe 库",
-            "sublabel": "上游 PR",
-            "role": "output"
+            "label": "最终验收",
+            "sublabel": "冷启动与回归",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "对候选做冷启动复现、并发扫描与回归用例，并再次确认精度门。未过门的方案不能进入 Close，也不能写成上游 PR。"
+          },
+          {
+            "id": "s1",
+            "label": "Recipe 知识库",
+            "sublabel": "配置、教训与失败",
+            "role": "memory",
+            "stage": "support",
+            "detail": "按模型、硬件、框架与精度检索历史冠军与失败证据。写入门槛严格，因为一条坏记录会活过创造它的那次会话。"
+          },
+          {
+            "id": "s2",
+            "label": "上游交付",
+            "sublabel": "vLLM / SGLang PR",
+            "role": "output",
+            "stage": "support",
+            "detail": "通过最终验收的优化整理为引擎补丁并提交上游。目录中的徽章只跟踪已核验的公开 PR 状态。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "基线与瓶颈"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "分支任务"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选补丁"
+          },
+          {
+            "from": "s1",
+            "to": "n1",
+            "label": "配方热启动"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "获胜配方回写"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "可合入补丁"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "未过噪声门则丢弃"
+          "from": "n4",
+          "to": "n3",
+          "label": "未过噪声门则丢弃",
+          "detail": "最终验收或分支测量未过噪声门、精度门或回归用例时，候选被丢弃，专家根据测量证据改下一轮，而不是凭口头加速保留。"
         }
       },
       "upstreamPrs": [
@@ -430,6 +922,56 @@
           "title": "[ROCm][DSv4.1][Perf] Use the shared prefill chunk plan in the ROCm sparse prefill"
         }
       ],
+      "coreIdea": {
+        "problem": "在 AMD GPU 上把服务配置、框架源码和 Kernel 一起调优，传统上要专家耗时数周，并且每个新模型都要重做。把同一闭环直接交给 LLM 也不够：真实会话会长达数百轮，模型会偏离目标、重复死胡同，还可能打上不安全补丁。",
+        "insight": "Hyperloom 用 PRELUDE→EXPLORE→FINAL→CLOSE 的多分支 harness 托住这条闭环：工具箱而不是模型跑基准，增益必须越过噪声门并在另一沙箱复测，获胜配方写回知识库供下次热启动。",
+        "principles": [
+          {
+            "title": "测量决定保留",
+            "detail": "基准由 InferenceSuite 工具箱执行。Agent 口头预测的加速不能作为保留依据；测得增益必须越过会话噪声门、通过精度门，并在新鲜沙箱复测。"
+          },
+          {
+            "title": "多分支专家树",
+            "detail": "每个专家在独立 worktree 改服务开关、环境、框架源码或 Kernel。Judge 根据测得进展与剩余预算决定分支去留，集成枝只收能一起站住的改动。"
+          },
+          {
+            "title": "配方知识库",
+            "detail": "会话开始读取 Recipe KB，结束写回获胜配置、测得吞吐、教训与失败记录。查找匹配模型、硬件、框架与精度，也允许用上一框架版本的冠军做热启动。"
+          },
+          {
+            "title": "最终冷启动验收",
+            "detail": "FINAL 阶段对集成头与最佳单枝做冷启动复现、并发扫描和回归用例，再二选一。集成枝上的合并会再测一遍，避免“拼起来反而回退”。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "AMD 引擎全栈优化",
+          "tag": "硬件适配",
+          "detail": "面向 Instinct 与部分 Radeon，覆盖 vLLM、SGLang、xDiT 的文本、图像与自定义流水线。Kernel 语言包括 HIP、Triton、FlyDSL。"
+        },
+        {
+          "title": "噪声门与双沙箱",
+          "tag": "验证门控",
+          "detail": "候选先编译导入，再上卡测量；未过噪声门或精度门的改动不会落到分支上。这把“模型觉得快了”从决策链里拿掉。"
+        },
+        {
+          "title": "上游合入闭环",
+          "tag": "工程落地",
+          "detail": "README 称截至 2026-12-02 已有 62 项优化合入 vLLM 与 SGLang，其中 34 项吞吐、28 项正确性。本目录已核验 sglang#41071 与 vllm#58539。"
+        },
+        {
+          "title": "平台调优审计",
+          "tag": "工程落地",
+          "detail": "提供 CPU/BIOS 调优审计脚本，避免宿主频率策略悄悄改变基准。这对把会话结果写成可复现上游 PR 很关键。"
+        },
+        {
+          "title": "稳定 harness",
+          "tag": "架构设计",
+          "detail": "进化的是引擎补丁与配方，harness 本身保持稳定。跨运行复用靠 Recipe KB，而不是让 Agent 改写搜索策略。"
+        }
+      ],
+      "differentiator": "同层 InferRSI 强调跨硬件双环与知识开关对照，GEAK V5 用可进化 Brain 同时改调度与 Kernel，ResearchBoost-Agent 用冻结裁判加速训练/推理代码，EvoInfer 走插件交付，CANNBot 是昇腾入口。Hyperloom 是 AMD 上现有引擎的一阶优化 harness，强项是噪声门验收和已核验的上游 PR。若目标是把优化合入 vLLM/SGLang 且硬件是 AMD，优先选它。",
       "metrics": {
         "host": "github.com",
         "stars": 366,
@@ -471,41 +1013,100 @@
       "integration": "Apache-2.0 CLI 与编码 Agent 插件，后端覆盖 CPU、CUDA、ROCm、Ascend 与 MLX，并兼容 vLLM-Omni 等引擎。适合作为跨硬件优化 harness；上游成果以引擎 PR 形式交付。",
       "limitations": "擅长跨硬件的引擎优化闭环与知识对照。部分公开成绩仍标注质量未完全确认或历史结果；它不是在线服务调度器，也不替代 SOL 或 FlashInfer 这类标准算子榜。",
       "architecture": {
+        "summary": "外环在冻结协议下剖析负载、改写引擎并做质量对照；知识库为 Agent 提供带出处的技能，内环用开关对照检验优化器是否变强，通过的改动进入上游交付。",
         "nodes": [
           {
             "id": "n1",
-            "label": "负载剖析",
-            "sublabel": "冻结协议",
-            "role": "input"
+            "label": "冻结协议",
+            "sublabel": "负载与质量门",
+            "role": "input",
+            "stage": "main",
+            "detail": "固定实验输入、基准与验收规则。打包任务或项目 campaign 都要先声明基线与质量检查，避免对照面中途被改掉。"
           },
           {
             "id": "n2",
-            "label": "外环改写",
-            "sublabel": "引擎代码",
-            "role": "optimizer"
+            "label": "优化 Harness",
+            "sublabel": "回合与裁决记录",
+            "role": "planner",
+            "stage": "main",
+            "detail": "冻结输入与门禁，驱动各轮实验，记录裁决与证据。它保证外环比较发生在同一协议下，而不是让 Agent 自报成绩。"
           },
           {
             "id": "n3",
-            "label": "质量对照",
-            "sublabel": "基线复测",
-            "role": "verifier"
+            "label": "引擎改写",
+            "sublabel": "剖析后提案",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "Agent 剖析负载并提出代码或配置改动，在目标引擎检出上测量。失败证据进入下一轮，而不是直接覆盖基线。"
           },
           {
             "id": "n4",
-            "label": "知识技能",
-            "sublabel": "上游交付",
-            "role": "output"
+            "label": "质量对照",
+            "sublabel": "基线复测",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "候选必须在同一协议下对照基线并通过质量检查；campaign 结束用新进程复测最佳候选。未确认的结果会被标记。"
+          },
+          {
+            "id": "s1",
+            "label": "知识技能库",
+            "sublabel": "出处、测量与笔记",
+            "role": "memory",
+            "stage": "support",
+            "detail": "保存可供后续 campaign 查阅的技能与历史测量。内环通过开关该库做配对实验，检验知识是否提升优化器。"
+          },
+          {
+            "id": "s2",
+            "label": "上游与仪表盘",
+            "sublabel": "PR 与 Case Trace",
+            "role": "output",
+            "stage": "support",
+            "detail": "通过验收的改动以引擎 PR 交付，Case Trace 保留搜索路径。人审证据后才决定是否接受这次优化。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "冻结输入"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "本轮任务"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选与测量"
+          },
+          {
+            "from": "s1",
+            "to": "n3",
+            "label": "技能与先例"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "通过后交付"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "审阅后回写"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "未过质量门则重试"
+          "from": "n4",
+          "to": "n3",
+          "label": "未过质量门则重试",
+          "detail": "质量或性能对照失败时，回合证据回到改写环节，Agent 根据冻结协议下的测量改下一候选。"
         },
         "outerLoop": {
-          "from": "n4",
+          "from": "s1",
           "to": "n2",
-          "label": "元进化：对照知识开关"
+          "label": "元进化：对照知识开关",
+          "detail": "内环比较知识库开启与关闭的配对 campaign，只有被证明有帮助的发现才会经审阅写入知识库，从而改进后续优化器。"
         }
       },
       "upstreamPrs": [
@@ -526,6 +1127,56 @@
           "title": "[Perf][Qwen-Image-2.1] Reuse repeated conditioning and shared modulation"
         }
       ],
+      "coreIdea": {
+        "problem": "跨硬件推理优化如果只让 Agent 改代码、自己报成绩，很难判断优化器是否真的变强。不同后端（CUDA、ROCm、Ascend、MLX）的质量门也不一样，缺少冻结协议时，加速数字无法对照。",
+        "insight": "InferRSI 把“改进引擎”和“改进优化器”拆成外环与内环：外环在冻结协议下剖析、改写并对照基线与质量；内环通过开关知识库做配对 campaign，量化知识是否让 Agent 更强。",
+        "principles": [
+          {
+            "title": "冻结协议外环",
+            "detail": "Agent 提出改动后，InferRSI 在同一冻结协议下比较候选与基线，并跑项目自带的质量检查。campaign 结束时用新进程复测最佳候选。"
+          },
+          {
+            "title": "知识开关内环",
+            "detail": "配对 campaign 分别在知识库开启与关闭时运行，用来测量技能、历史测量与实现笔记是否真的帮助了后续优化。"
+          },
+          {
+            "title": "带出处的知识",
+            "detail": "知识库保存可追溯到源码的技能、测量与笔记，经审阅的 PR 才能把新发现写回。Case Trace 仪表盘可追踪技能命中到候选裁决。"
+          },
+          {
+            "title": "质量未确认即标记",
+            "detail": "未通过质量门或结论不明的结果会在成绩表中单独标记，而不是直接记为加速。部分公开行明确写出质量检查未完成。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "多后端 doctor",
+          "tag": "硬件适配",
+          "detail": "CLI 可对 CPU、CUDA、ROCm、Ascend、MLX 做就绪探测，并兼容 vLLM-Omni 等引擎。同一套冻结协议可以跨硬件复用。"
+        },
+        {
+          "title": "插件化 Agent 入口",
+          "tag": "工程落地",
+          "detail": "提供 Codex、DeepSeek Harness、WorkSwarm、Antigravity 等插件，也可用 CLI 跑打包基准或自带负载。适合作为跨硬件优化 harness。"
+        },
+        {
+          "title": "Case Trace 审计",
+          "tag": "验证门控",
+          "detail": "仪表盘把技能命中、搜索方向、候选决定、重试与独立复测串起来。评审时可以顺着证据链看某次加速是怎么被接受的。"
+        },
+        {
+          "title": "人机分工合入",
+          "tag": "工程落地",
+          "detail": "人在 issue 里约定范围与验收，Agent 写 PR 并附证据；合并前需通过检查并获得独立审阅。上游成果以引擎 PR 交付。"
+        },
+        {
+          "title": "多模态成绩表",
+          "tag": "评测范式",
+          "detail": "公开结果覆盖文本、图像、视频与语音，并区分已通过质量检查与结论不明的行。引用加速时必须连同验证状态一起看。"
+        }
+      ],
+      "differentiator": "同层 Hyperloom 深耕 AMD 上游合入，GEAK V5 做 AMD 服务曲线的可进化规划，EvoInfer 以插件交付 NVIDIA 引擎优化。InferRSI 的差异是跨 CUDA/ROCm/Ascend/MLX 的冻结协议，以及用知识开关对照验证优化器是否变强。若要跨硬件做可审计的引擎优化，并能量化知识库是否有用，选它。",
       "metrics": {
         "host": "github.com",
         "stars": 339,
@@ -562,43 +1213,152 @@
       "integration": "Apache-2.0，以编码 Agent skill 方式启动，面向 AMD Instinct 与主流开源 LLM 服务栈。GEAK V4 仍在独立分支维护；V5 交付的是优化后的服务曲线与 Kernel，而不是替换整个推理框架。",
       "limitations": "擅长 AMD 上从调度到关键路径 Kernel 的全栈服务优化。它不是 NVIDIA/昇腾的一等方案，也不提供像 Hyperloom 那样已核验的大规模上游 PR 清单；V4 与 V5 的使用入口需要分开。",
       "architecture": {
+        "summary": "Brain 根据服务剖析发出带预算与验收的 Plan，模块执行调度或 Kernel 优化并交回 Report；原负载验收决定是否保留，Kernel Wiki 与历史 campaign 再驱动循环自身进化。",
         "nodes": [
           {
             "id": "n1",
             "label": "服务剖析",
-            "sublabel": "曲线瓶颈",
-            "role": "input"
+            "sublabel": "曲线与瓶颈",
+            "role": "input",
+            "stage": "main",
+            "detail": "复现基线并剖析服务，识别当前并发区间的限制因素。输入是原始工作负载上的吞吐、交互性与质量，而不是单一微基准。"
           },
           {
             "id": "n2",
-            "label": "Brain 规划",
-            "sublabel": "调度+Kernel",
-            "role": "optimizer"
+            "label": "Brain 规划器",
+            "sublabel": "Plan 与预算",
+            "role": "planner",
+            "stage": "main",
+            "detail": "持久规划器给模块一个问题、预算和验收检查，并在 Report 到达时改计划。候选回退时它会从更好的父节点分支。"
           },
           {
             "id": "n3",
-            "label": "原负载验收",
-            "sublabel": "质量与吞吐",
-            "role": "verifier"
+            "label": "优化模块",
+            "sublabel": "调度或 Kernel",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "按合同执行服务策略或 Kernel 优化，方法由 skill 提供。Kernel 搜索可异步占满可用 GPU，服务全量评测则更谨慎地发放。"
           },
           {
             "id": "n4",
-            "label": "Wiki 沉淀",
-            "sublabel": "可迁移技能",
-            "role": "output"
+            "label": "原负载验收",
+            "sublabel": "质量与曲线",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "服务任务在原工作负载上检查吞吐、交互性与模型质量，Kernel 任务走原生测试。未达标的报告会让 Brain 回退或改路线。"
+          },
+          {
+            "id": "s1",
+            "label": "Kernel Wiki",
+            "sublabel": "技能与先例",
+            "role": "memory",
+            "stage": "support",
+            "detail": "保存 Kernel 优化参考与可迁移 skill。规划器可以把这些材料编进 Plan，而不必每次从空白提示开始。"
+          },
+          {
+            "id": "s2",
+            "label": "循环进化器",
+            "sublabel": "保留集筛选",
+            "role": "memory",
+            "stage": "support",
+            "detail": "根据历史 campaign 修订动态循环本身。只有在同等预算、保留负载上胜出且逻辑可迁移的修订才会取代旧循环。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "剖析报告"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "Plan 与预算"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选实现"
+          },
+          {
+            "from": "s1",
+            "to": "n3",
+            "label": "Wiki 与 skill"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "可迁移经验"
+          },
+          {
+            "from": "s2",
+            "to": "n2",
+            "label": "循环版本"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "回退到更优父节点"
-        },
-        "outerLoop": {
           "from": "n4",
           "to": "n2",
-          "label": "元进化：保留胜出循环"
+          "label": "回退到更优父节点",
+          "detail": "原负载验收失败或曲线回退时，Brain 丢弃该分支并从更好的父节点重规划，其他仍在跑的实验不受影响。"
+        },
+        "outerLoop": {
+          "from": "s2",
+          "to": "n2",
+          "label": "元进化：保留胜出循环",
+          "detail": "循环修订必须在保留负载和 Kernel 上以同等预算击败旧版本，并且不能写成只对单一模型有效的规则。"
         }
       },
+      "coreIdea": {
+        "problem": "Agent 推理的性能是一条随并发变化的曲线：低并发卡在单请求 decode，中段是 MoE 与注意力混合，高并发则受缓存容量与大 GEMM 限制。固定优化流水线覆盖不了这条 Pareto 前沿，人工也很难在每次 profile 后重新决定改调度还是改 Kernel。",
+        "insight": "GEAK V5 让持久规划器 Brain 驱动 Plan→Module→Report 动态循环，按最新剖析把 GPU 时间投到当前限制因素，并在候选回退时从更好的父节点分支。循环本身根据历史 campaign 递归改进，只有在同等预算、保留负载上胜出的版本才会留下。",
+        "principles": [
+          {
+            "title": "运行时决定路线",
+            "detail": "Brain 不预先锁死“先调 flag 再写 Kernel”。每份 Report 带回测量、成本与未决问题后，规划器可以改计划，同时让其他实验继续跑。"
+          },
+          {
+            "title": "模块合同与技能分离",
+            "detail": "Setup、Baseline、Profile、Roofline、Optimize、Evaluate 等模块各有验收标准；背后的方法是可替换的 Markdown skill。这样可以改进做法而不改裁决。"
+          },
+          {
+            "title": "同一循环跨尺度",
+            "detail": "同一套循环既能优化端到端服务基准，也能优化单个 Kernel 的原生测试。Kernel 任务可走动态循环、V4 工作流或直接编码 Agent，但检查相同。"
+          },
+          {
+            "title": "保留集上的循环进化",
+            "detail": "从最小种子出发，用历史 campaign 修订循环；修订必须在保留负载和 Kernel 上以同等预算取胜，并且表达可迁移逻辑，而不是绑死某一个模型或形状。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "服务曲线优化",
+          "tag": "评测范式",
+          "detail": "面向 InferenceX AgentX 这类多并发曲线，同时看 P90 交互性与每 GPU 吞吐。优化目标是整条曲线，而不是单点 tok/s。"
+        },
+        {
+          "title": "异步 Kernel 搜索",
+          "tag": "搜索进化",
+          "detail": "Kernel 搜索可占用所有可用 GPU 异步进行，昂贵的服务评测只留给值得全量跑的候选。这把探索和最终验收的成本拆开。"
+        },
+        {
+          "title": "Kernel Wiki 沉淀",
+          "tag": "架构设计",
+          "detail": "GEAK Omni 汇集 Kernel Wiki 与可独立维护的自定义 skill，既可直接使用，也可纳入 V5 计划。跨任务知识因此能离开单次会话。"
+        },
+        {
+          "title": "Agent skill 启动",
+          "tag": "工程落地",
+          "detail": "以编码 Agent skill 描述目标、硬件与时限即可启动。V4 仍在独立分支维护，避免两代入口混用。"
+        },
+        {
+          "title": "AMD 全栈范围",
+          "tag": "硬件适配",
+          "detail": "从请求调度到关键路径 Kernel，面向 AMD Instinct 与主流开源 LLM 服务栈。它交付优化后的服务曲线与 Kernel，而不是替换整个推理框架。"
+        }
+      ],
+      "differentiator": "同层 Hyperloom 以稳定 harness 和 Recipe KB 做 AMD 引擎优化并大量合入上游；GEAK V5 的差异是可进化的 Brain 循环，以及同时优化服务曲线与关键路径 Kernel。若要在 AMD 上按 Pareto 曲线自己规划路线，并接受 harness 本身被保留集筛选，选 GEAK V5；若更看重已核验的上游 PR 清单，看 Hyperloom。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -646,38 +1406,141 @@
         }
       ],
       "architecture": {
+        "summary": "研究代码进入只读沙箱后，Agent 剖析热点并改写实现，冻结裁判做等价与计时门禁；通过的加速交付回原仓库，技能卡为后续轮次提供剖析方法。",
         "nodes": [
           {
             "id": "n1",
-            "label": "沙箱剖析",
-            "sublabel": "定位热点",
-            "role": "input"
+            "label": "任务与基线",
+            "sublabel": "训练或推理命令",
+            "role": "input",
+            "stage": "main",
+            "detail": "冻结训练/推理命令、精度与目标加速，并构建可哈希校验的裁判。基线计时与数值记录成为后续所有 check 的对照。"
           },
           {
             "id": "n2",
-            "label": "自主改写",
-            "sublabel": "训练或推理",
-            "role": "optimizer"
+            "label": "目标编排",
+            "sublabel": "单热点一轮",
+            "role": "planner",
+            "stage": "main",
+            "detail": "按 goal 模板把一次会话收成“每轮一个热点”。它决定本轮剖析重点与允许改动的范围，避免 Agent 同时改评测与实现。"
           },
           {
             "id": "n3",
-            "label": "冻结裁判",
-            "sublabel": "位级或 3σ",
-            "role": "verifier"
+            "label": "沙箱改写",
+            "sublabel": "实现优化",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "Agent 在只读边界内改训练或推理代码，并用轻量 check 对照冻结基线。产物是候选补丁与本轮剖析笔记。"
           },
           {
             "id": "n4",
-            "label": "验收交付",
-            "sublabel": "上游合入",
-            "role": "output"
+            "label": "冻结裁判",
+            "sublabel": "位级或 3σ",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "执行结构检查、位级一致或统计等价，并在终检做基线-候选-基线计时。Agent 不能修改裁判或其哈希。"
+          },
+          {
+            "id": "s1",
+            "label": "技能卡",
+            "sublabel": "剖析与利用率",
+            "role": "memory",
+            "stage": "support",
+            "detail": "提供 kernel 利用率、launch-bound 等标准步骤，让不同会话用同一套方法找热点。它沉淀的是方法，不是自动改写 harness。"
+          },
+          {
+            "id": "s2",
+            "label": "上游交付",
+            "sublabel": "研究仓库补丁",
+            "role": "output",
+            "stage": "support",
+            "detail": "通过终检的加速整理回原项目或上游 PR。公开案例需连同验证层级一起阅读。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "冻结目标"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "本轮热点"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选补丁"
+          },
+          {
+            "from": "s1",
+            "to": "n3",
+            "label": "剖析方法"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "验收交付"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "未过裁判则回退"
+          "from": "n4",
+          "to": "n3",
+          "label": "未过裁判则回退",
+          "detail": "结构、数值或计时门禁失败时回退候选，下一轮根据裁判给出的失败原因改实现，而不是放宽等价标准。"
         }
       },
+      "coreIdea": {
+        "problem": "训练与推理代码的加速如果由 Agent 自己计时、自己改评测，很容易把错误实现报成加速。研究代码热点分散，人工优化又慢，缺少冻结裁判时，所谓 speedup 无法复核。",
+        "insight": "ResearchBoost-Agent 把剖析、改代码和测速放进只读沙箱，由冻结哈希校验的裁判执行结构检查、位级一致或 3-sigma 统计等价门禁。只有裁判认可的加速才会留下，Agent 不能改裁判。",
+        "principles": [
+          {
+            "title": "冻结裁判",
+            "detail": "裁判在优化开始前构建并校验哈希。更快但数值或结构不等价的改动会被拒绝；最终检查按基线→候选→基线计时，避免单次噪声被当成加速。"
+          },
+          {
+            "title": "沙箱只读边界",
+            "detail": "优化循环在沙箱中进行，共享路径只读绑定；有 bubblewrap 时进一步隔离。没有隔离时仍靠裁判哈希防止评测被改写。"
+          },
+          {
+            "title": "热点逐轮攻击",
+            "detail": "一次 /goal 会话每轮只攻一个热点，技能卡提供 SM 覆盖、launch-bound 与带宽等标准剖析步骤。轻量 check 把更多预算留给优化，完整对照留到终检。"
+          },
+          {
+            "title": "分级等价",
+            "detail": "验收分位级一致与统计等价等层级。社区案例会标明验证层级，短步数通过不能外推为完整训练收敛结论。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "训练与推理都能加速",
+          "tag": "工程落地",
+          "detail": "覆盖 LLM/多模态训练、部分推理与科学计算代码。公开案例包括 LLaVA-OneVision 上游合入，以及消费级 GPU 上的视频生成加速。"
+        },
+        {
+          "title": "Hopper/Blackwell 与昇腾",
+          "tag": "硬件适配",
+          "detail": "支持 NVIDIA Hopper/Blackwell，并有 Ascend 910C 分支。同一套冻结裁判思路可以跨芯片使用，但具体加速比绑定各自基线。"
+        },
+        {
+          "title": "RSI-Infra Bench",
+          "tag": "评测范式",
+          "detail": "配套基准用冻结裁判给真实训练负载打分，并公开排行。它衡量的是 Agent 加速研究代码的能力，而不是 Kernel 微基准。"
+        },
+        {
+          "title": "一句话启动",
+          "tag": "工程落地",
+          "detail": "把提示贴进 Claude Code、Codex 或 Antigravity，Agent 先检查环境再询问训练命令与 GPU。适合研究者把加速任务交给现有编码 Agent。"
+        },
+        {
+          "title": "上游可合入补丁",
+          "tag": "验证门控",
+          "detail": "通过裁判的优化可以回到原研究仓库或上游 PR。README 记录了多起上游合并，引用时仍应打开对应 PR 核对范围。"
+        }
+      ],
+      "differentiator": "同层 Hyperloom/GEAK/InferRSI 主要优化推理引擎服务，EvoInfer 以插件替换前向，CANNBot 是昇腾开发入口。ResearchBoost-Agent 的对象是研究训练与推理代码本身，核心是冻结裁判而不是服务调度。若要在不改训练语义的前提下加速实验代码，选它；若要优化 vLLM/SGLang 生产服务，看其他同层项目。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -718,38 +1581,141 @@
       "integration": "Apache-2.0，当前版本 v0.0.1。Achievement 插件可独立安装到 SGLang，无需跑完整 harness；默认 Kernel 优化器是 EvoKernel，也可换 generic 或自定义插件。面向 NVIDIA GPU 上的 vLLM/SGLang。",
       "limitations": "擅长以插件方式交付已验证的前向融合，而不改上游引擎源码。它仍是早期 v0.0.1 参考框架，不会从零生成服务插件；公开 Achievement 目前集中在少数 NVIDIA + SGLang 模型配置。",
       "architecture": {
+        "summary": "参考 harness 先采集线上负载并建立基线，再按块到层调优 Kernel，控制器交错 A/B 通过后把实现装进默认关闭的引擎插件。",
         "nodes": [
           {
             "id": "n1",
             "label": "负载采集",
-            "sublabel": "服务剖析",
-            "role": "input"
+            "sublabel": "服务剖析与回放",
+            "role": "input",
+            "stage": "main",
+            "detail": "对运行中的服务做剖析并记录可回放负载。capture 阶段还要按本地引擎版本适配钩子，否则后续 Kernel 调优对不上真实形状。"
           },
           {
             "id": "n2",
-            "label": "分层调优",
-            "sublabel": "block→layer",
-            "role": "optimizer"
+            "label": "阶段控制器",
+            "sublabel": "DAG 与合同",
+            "role": "planner",
+            "stage": "main",
+            "detail": "按冻结任务与精度合同推进 discover 到 e2e 各阶段，并强制 block 种子传给 layer。它拥有验收，不把保留决定交给优化 Agent。"
           },
           {
             "id": "n3",
-            "label": "交错 A/B",
-            "sublabel": "精度与吞吐",
-            "role": "verifier"
+            "label": "分层 Kernel 调优",
+            "sublabel": "block → layer",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "把注意力、MoE 等块级任务和整层融合交给 EvoKernel 或其他适配器。输出是候选 Kernel 与层实现。"
           },
           {
             "id": "n4",
-            "label": "插件接入",
-            "sublabel": "不改源码",
-            "role": "output"
+            "label": "交错 A/B",
+            "sublabel": "精度与吞吐",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "在集成前后做交错对照，检查性能与输出质量。未胜出的候选不会打开插件开关。"
+          },
+          {
+            "id": "s1",
+            "label": "外部实验区",
+            "sublabel": "权重与站点配置",
+            "role": "memory",
+            "stage": "support",
+            "detail": "模型权重、路径与 campaign 配置放在仓库外，运行目录保存报告。这让开源 harness 与具体机房环境分开。"
+          },
+          {
+            "id": "s2",
+            "label": "引擎插件",
+            "sublabel": "默认 OFF 开关",
+            "role": "output",
+            "stage": "support",
+            "detail": "获胜前向以插件形式接入 vLLM 或 SGLang，不改上游源码。Achievement 包也可脱离 harness 单独安装。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "负载与基线"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "块/层任务"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选 Kernel"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "验收后集成"
+          },
+          {
+            "from": "s1",
+            "to": "n2",
+            "label": "外部配置"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "A/B 未胜则不集成"
+          "from": "n4",
+          "to": "n3",
+          "label": "A/B 未胜则不集成",
+          "detail": "交错对照未同时满足性能与质量时，候选留在调优阶段继续改，插件开关保持关闭。"
         }
       },
+      "coreIdea": {
+        "problem": "端到端优化推理引擎时，如果直接改上游源码，交付和回滚都很重；若让 Agent 同时改引擎、权重和评测，A/B 结果也不可信。新模型上线时，还缺少一条从负载采集到分层 Kernel 调优再到插件接入的固定合同。",
+        "insight": "EvoInfer 提供参考 harness：先剖析与采集负载，再按 block→layer 继承种子做 Kernel 调优，最后由控制器做交错 A/B 验收。获胜实现以默认关闭的插件接入 vLLM/SGLang，不改上游引擎源码。",
+        "principles": [
+          {
+            "title": "插件而非改源码",
+            "detail": "流程不从零生成服务引擎。需要预先准备引擎可加载的插件或可编辑检出，获胜 Kernel 以默认 OFF 开关接入，避免未验收路径直接进服务。"
+          },
+          {
+            "title": "分层调优继承",
+            "detail": "block.*（注意力、MoE 等）的获胜实现必须作为 layer 阶段的种子。这样层间融合建立在已验收的块级 Kernel 上，而不是每次从随机草稿开始。"
+          },
+          {
+            "title": "控制器拥有 A/B",
+            "detail": "交错 A/B 由控制器执行，核对性能与输出质量。模型权重、站点路径和实验配置放在仓库外，减少把环境噪声写进开源流程。"
+          },
+          {
+            "title": "可替换 Kernel 优化器",
+            "detail": "默认适配 EvoKernel，也可换 generic 或自定义插件。参考 harness 拥有流程与合同，具体怎么搜 Kernel 可以替换。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "Achievement 插件包",
+          "tag": "工程落地",
+          "detail": "已验证的前向融合可独立安装到 SGLang，无需跑完整 harness。公开插件覆盖若干 GLM/Kimi 的 NVIDIA 配置，并给出精度与延迟表。"
+        },
+        {
+          "title": "DAG 阶段合同",
+          "tag": "架构设计",
+          "detail": "discover→baseline→capture→block→layer→integrate→e2e 把优化拆成可检查阶段。编码 Agent 可先跑零 GPU mock 流程联调。"
+        },
+        {
+          "title": "快照隔离",
+          "tag": "验证门控",
+          "detail": "实验在外部工作区进行，配置与权重不进本仓库。A/B 未胜出的候选不会被集成进插件。"
+        },
+        {
+          "title": "默认对接 EvoKernel",
+          "tag": "搜索进化",
+          "detail": "block/layer 调优默认走 EvoKernel 适配器，在真实 GPU 上实测与剖析。这让引擎级 harness 与算子级搜索分工清楚。"
+        },
+        {
+          "title": "早期参考实现",
+          "tag": "工程落地",
+          "detail": "当前版本 v0.0.1，定位是可改编的参考 harness。适合作为插件式交付样板，而不是已经覆盖所有模型的生产平台。"
+        }
+      ],
+      "differentiator": "同层 Hyperloom/InferRSI 会改框架源码或提交上游 PR，EvoEngine 生成专用引擎。EvoInfer 的差异是插件式交付：优化成果热接入 vLLM/SGLang，上游源码保持不动。若生产环境不允许改引擎树、但可以加载融合前向插件，选它。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -789,38 +1755,146 @@
       "integration": "托管在 GitCode，CANN Open License 2.0。覆盖 AscendC、PyPTO、TileLang、Triton，面向华为昇腾 NPU。适合作为昇腾开发入口；商业使用需遵守 CANN 社区许可。",
       "limitations": "擅长昇腾生态的算子、迁移与推理优化智能体入口。它不是 NVIDIA/AMD 的通用 RSI harness，也不替代 CAKE2 这类具体进化插件的细节；GitCode 指标无法按 GitHub 方式同步 Star。",
       "architecture": {
+        "summary": "任务规格进入对应插件后，主 Agent 按工作流调度分析、实现与评审角色，在昇腾工具链上做精度与性能验证，通过后以社区插件或工程产物交付。",
         "nodes": [
           {
             "id": "n1",
             "label": "任务规格",
-            "sublabel": "模型或算子",
-            "role": "input"
+            "sublabel": "模型或算子意图",
+            "role": "input",
+            "stage": "main",
+            "detail": "输入可以是模型迁移、推理优化或算子开发需求。插件根据意图分流到固定阶段流程或 profiling 探索流程。"
           },
           {
             "id": "n2",
-            "label": "插件智能体",
-            "sublabel": "生成与调优",
-            "role": "optimizer"
+            "label": "插件编排器",
+            "sublabel": "AGENTS 与工作流",
+            "role": "planner",
+            "stage": "main",
+            "detail": "主 Agent 读取插件工作流，调度分析、实现、评审等角色，并用 hooks 限制越界。它保证阶段顺序与自验证不被跳过。"
           },
           {
             "id": "n3",
-            "label": "精度验证",
-            "sublabel": "NPU 实测",
-            "role": "verifier"
+            "label": "领域实现",
+            "sublabel": "多 DSL 生成调优",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "按插件调用 AscendC、Triton-Ascend、TileLang 等技能完成实现或性能改写。输出是可构建的算子或模型侧改动。"
           },
           {
             "id": "n4",
-            "label": "昇腾交付",
-            "sublabel": "社区插件",
-            "role": "output"
+            "label": "精度性能验收",
+            "sublabel": "NPU 实测",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "对照参考做精度检查，并在真实 NPU 上评估性能。未通过的实现回到生成或调优，不作为推荐交付。"
+          },
+          {
+            "id": "s1",
+            "label": "技能与知识库",
+            "sublabel": "模板与领域卡片",
+            "role": "memory",
+            "stage": "support",
+            "detail": "cannbot-skills 与 knowledge 仓提供可复用技能和知识卡片。插件按阶段取用，而不是把全部文档一次性塞进上下文。"
+          },
+          {
+            "id": "s2",
+            "label": "社区插件交付",
+            "sublabel": "官方/社区分发",
+            "role": "output",
+            "stage": "support",
+            "detail": "通过验收的工作流以插件形式安装到目标工程。CAKE 等社区插件也走同一分发面。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "意图分流"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "阶段任务"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "实现产物"
+          },
+          {
+            "from": "s1",
+            "to": "n3",
+            "label": "技能供给"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "验收交付"
+          },
+          {
+            "from": "s1",
+            "to": "n2",
+            "label": "工作流知识"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "未过精度则重生成"
+          "from": "n4",
+          "to": "n3",
+          "label": "未过精度则重生成",
+          "detail": "精度或性能验收失败时，评审角色把问题退回实现阶段，按工作流重做该阶段而不是跳到总结。"
         }
       },
+      "coreIdea": {
+        "problem": "昇腾软件栈同时要做算子开发、模型迁移和推理优化，通用编码模型对 AscendC 并不熟悉，公开语料也远少于 CUDA/Triton。若每个任务都从零写工作流，精度对齐与性能调优很难复用。",
+        "insight": "CANNBot 作为 CANN 社区的 Infra 智能体层，用 Plugin 编排 Agents、Agents 绑定 Skills 的三层结构，把 AscendC/PyPTO/TileLang/Triton 算子开发、模型迁移与推理优化收成可安装插件。",
+        "principles": [
+          {
+            "title": "插件编排工作流",
+            "detail": "应用仓提供官方与社区插件，例如 model-infer-optimize 与 cake。主 Agent 按 AGENTS.md 强制读取工作流，而不是让模型自由发挥阶段顺序。"
+          },
+          {
+            "title": "固定阶段与探索分流",
+            "detail": "推理优化在无基线时走并行、KVCache/FA、融合、量化、图模式等固定阶段；已有基线后再按 profiling 探索多流、预取、SuperKernel 等单点。"
+          },
+          {
+            "title": "多 DSL 算子入口",
+            "detail": "官方插件覆盖 Ascend C 直调/注册、CATLASS、Triton-Ascend、TileLang 等路径。开发者按语言与接入方式选插件，而不是用一个通用提示打所有后端。"
+          },
+          {
+            "title": "精度与性能双验收",
+            "detail": "工作流要求完成精度与性能验证后才交付。具体门禁随插件而变，未通过的变体不会作为推荐实现。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "昇腾官方智能体层",
+          "tag": "硬件适配",
+          "detail": "面向 Ascend NPU，覆盖算子、迁移、推理、图模式与通信算子等场景。它是生态入口，细节能力由各插件承担。"
+        },
+        {
+          "title": "多客户端安装",
+          "tag": "工程落地",
+          "detail": "可通过 npm 插件安装到 OpenCode、Codex、Claude、TRAE 等客户端，也可源码 init。适合把昇腾任务交给已有编码 Agent。"
+        },
+        {
+          "title": "推理优化九角色",
+          "tag": "架构设计",
+          "detail": "model-infer-optimize 编排分析、实现、评审以及 SOTA 探索子代理。阶段推进遵循分析→确认→实施→验证→总结。"
+        },
+        {
+          "title": "知识与技能分仓",
+          "tag": "架构设计",
+          "detail": "仓群包括 skills、knowledge、dsl、bench 等。技能提供领域模板，插件负责编排，避免把所有知识塞进一次对话。"
+        },
+        {
+          "title": "社区进化插件",
+          "tag": "搜索进化",
+          "detail": "CAKE 等社区插件承担协作式算子生成与进化。CANNBot 提供分发与安装面，具体进化机制见 CAKE2 档案。"
+        }
+      ],
+      "differentiator": "同层其他项目主要服务 NVIDIA 或 AMD 引擎。CANNBot 是昇腾生态的智能体入口，覆盖从算子开发到模型推理优化的插件矩阵。若硬件是华为昇腾，应先从它进入；具体 Kernel 进化再看 CAKE2，跨硬件冻结协议则看 InferRSI。",
       "upstreamPrs": [],
       "metrics": {
         "host": "gitcode.com",
@@ -868,43 +1942,152 @@
         }
       ],
       "architecture": {
+        "summary": "任务规格或评分函数进入 Optimize/Synthesize 后，进化搜索或编码 Agent 生成候选系统，评估与审计决定是否保留；EvoX 外环再改进搜索策略本身。",
         "nodes": [
           {
             "id": "n1",
-            "label": "任务规格",
-            "sublabel": "评分函数",
-            "role": "input"
+            "label": "规格与评分",
+            "sublabel": "文本、形式规格或函数",
+            "role": "input",
+            "stage": "main",
+            "detail": "输入可以是待优化代码、用户评分函数，或要合成的系统描述。它决定走 SkyOpt、进化搜索还是 SkySynth。"
           },
           {
             "id": "n2",
-            "label": "进化合成",
-            "sublabel": "EvoX/SkySynth",
-            "role": "optimizer"
+            "label": "发现编排",
+            "sublabel": "优化或合成",
+            "role": "planner",
+            "stage": "main",
+            "detail": "按任务选择进化算法、SkyOpt 团队或合成流程，并分配 Agent 与评估预算。输出是本轮候选生成计划。"
           },
           {
             "id": "n3",
-            "label": "评估审计",
-            "sublabel": "防刷分",
-            "role": "verifier"
+            "label": "进化与合成",
+            "sublabel": "候选系统或算法",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "编码 Agent 或进化算法改写/生成实现，并对照当前最优构建。合成产物落到带 spec 的输出目录。"
           },
           {
             "id": "n4",
-            "label": "专用系统",
-            "sublabel": "可运行产物",
-            "role": "output"
+            "label": "评估审计",
+            "sublabel": "复测与防刷分",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "进化搜索对照评分函数，SkyOpt 只保留复测增益，合成路径由证明或审计测试把关。未过检查的构建丢弃。"
+          },
+          {
+            "id": "s1",
+            "label": "策略与解库",
+            "sublabel": "搜索状态",
+            "role": "memory",
+            "stage": "support",
+            "detail": "保存进化过程中的解与策略设置。EvoX 可据此改进搜索过程，而不是每轮使用固定超参。"
+          },
+          {
+            "id": "s2",
+            "label": "专用系统产物",
+            "sublabel": "可运行引擎等",
+            "role": "output",
+            "stage": "support",
+            "detail": "交付通过检查的专用系统或优化后的代码。官方示例包括推理引擎与其他系统软件。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "任务类型"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "生成计划"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选构建"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "通过后交付"
+          },
+          {
+            "from": "s1",
+            "to": "n2",
+            "label": "策略读写"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "评估反馈"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "未过检查则丢弃"
+          "from": "n4",
+          "to": "n3",
+          "label": "未过检查则丢弃",
+          "detail": "复测失败、证明失败或审计发现刷分时，候选被丢弃，搜索或合成根据新测试与分数继续迭代。"
         },
         "outerLoop": {
-          "from": "n4",
+          "from": "s1",
           "to": "n2",
-          "label": "元进化：更新搜索策略"
+          "label": "元进化：更新搜索策略",
+          "detail": "EvoX 根据历史搜索表现调整优化过程本身；策略更新必须仍能在同一评估协议下产生更好或更稳的发现。"
         }
       },
+      "coreIdea": {
+        "problem": "通用推理引擎要兼容大量模型与硬件，针对单一负载往往留下多余抽象；而已有系统优化又缺少能防止刷分的合成流程。只做算法进化或只做代码补丁，都覆盖不了“从规格长出专用引擎”这件事。",
+        "insight": "SkyDiscover 把进化发现（EvoX/AdaEvolve）、已有系统优化（SkyOpt）和专用系统合成（SkySynth）放在同一平台。EvoX 会优化搜索过程本身；合成路径可用形式化证明，或由审计 Agent 把 reward hack 补成新测试。",
+        "principles": [
+          {
+            "title": "优化与合成双轨",
+            "detail": "Optimize 改进已有代码或按评分函数进化组件；Synthesize 根据文本或形式规格生成面向工作负载与硬件的专用系统。两条轨共用 Agent 与评测基础设施。"
+          },
+          {
+            "title": "EvoX 元进化",
+            "detail": "EvoX 被描述为会优化自身优化过程的搜索算法。AdaEvolve 则在运行中自适应调整搜索设置。它们服务的是发现过程，而不只是单次代码改写。"
+          },
+          {
+            "title": "SkyOpt 复测保留",
+            "detail": "SkyOpt 让一组编码 Agent 并行改进整个系统，只保留复测仍成立的增益。这避免把一次噪声测量当成系统加速。"
+          },
+          {
+            "title": "审计防刷分",
+            "detail": "测试驱动合成中，审计 Agent 把“提高分数但违背本意”的改动写成新测试。形式化路径则要求代码与机器可检查证明一起生成。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "专用引擎合成",
+          "tag": "搜索进化",
+          "detail": "官方材料称合成的 LLM 推理引擎吞吐最高可达 vLLM/SGLang 的 2.2×。具体收益取决于模型、硬件与对照基线，不能外推为普遍倍数。"
+        },
+        {
+          "title": "多 Agent 兼容",
+          "tag": "工程落地",
+          "detail": "支持 Claude Code、Codex、Cursor、Pi 以及 OpenAI 兼容模型。Optimize 与 Synthesize 都以 skill/插件方式接入现有编码 Agent。"
+        },
+        {
+          "title": "进化算法库",
+          "tag": "搜索进化",
+          "detail": "除 EvoX 与 AdaEvolve 外，Optimize 指南还包含其他搜索算法与评估器格式。适合对算法、提示或系统组件做可评分搜索。"
+        },
+        {
+          "title": "可运行示例",
+          "tag": "工程落地",
+          "detail": "仓库提供键值存储、推理引擎与模型路由等合成示例。使用者可以复跑示例，而不是只读博客数字。"
+        },
+        {
+          "title": "证明或测试信任",
+          "tag": "验证门控",
+          "detail": "有形式规格时走证明驱动合成；只有文本描述时走测试驱动并由审计补测试。两条路都把“看起来分高”和“符合本意”分开。"
+        }
+      ],
+      "differentiator": "同层 EvoEngine 用最小完整引擎沙箱优化单目标，crit 提供钉扎策略与 Kernel 模板，ApxInf 是边缘专用引擎，JITEngine 是已合成的 Mac 引擎集合。SkyDiscover 是平台：既能进化已有系统，也能按规格合成新系统，并且 EvoX 具备二阶搜索进化。若要从规格或评分函数出发做系统级发现，选它。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -952,36 +2135,94 @@
         }
       ],
       "architecture": {
+        "summary": "目标沙箱隔离单模型与设备后，Manager 派发 Worker 重构执行路径，只读验证器做正确性与配对计时；通过的路径进入独立引擎、上游 PR 或配方库。",
         "nodes": [
           {
             "id": "n1",
             "label": "目标沙箱",
-            "sublabel": "单模型设备",
-            "role": "input"
+            "sublabel": "单模型单设备",
+            "role": "input",
+            "stage": "main",
+            "detail": "把工作负载、正确性检查、性能阈值与预算固定在最小完整引擎里。Agent 能看到完整前向与生成循环。"
           },
           {
             "id": "n2",
-            "label": "Agent 重构",
-            "sublabel": "完整前向路径",
-            "role": "optimizer"
+            "label": "Manager 规划",
+            "sublabel": "瓶颈派工",
+            "role": "planner",
+            "stage": "main",
+            "detail": "剖析引擎并把瓶颈拆成有界任务交给新的 Worker。合并后要求 rebase 并重复检查。"
           },
           {
             "id": "n3",
-            "label": "只读验证",
-            "sublabel": "参考对照",
-            "role": "verifier"
+            "label": "Worker 重构",
+            "sublabel": "隔离 worktree",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "Worker 在隔离环境中改执行路径、Kernel 或调度。输出是待验收的候选提交。"
           },
           {
             "id": "n4",
-            "label": "引擎交付",
-            "sublabel": "或上游 PR",
-            "role": "output"
+            "label": "只读验证器",
+            "sublabel": "参考与配对计时",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "对照固定参考检查正确性，并做独立配对测量。只有满足预先声明合同的改动才会被接纳。"
+          },
+          {
+            "id": "s1",
+            "label": "配方与账本",
+            "sublabel": "胜负与条件",
+            "role": "memory",
+            "stage": "support",
+            "detail": "记录哪些改动有效、哪些失败以及适用条件。后续目标可以重新资格审查这些配方。"
+          },
+          {
+            "id": "s2",
+            "label": "多路交付",
+            "sublabel": "独立引擎或上游 PR",
+            "role": "output",
+            "stage": "support",
+            "detail": "验证通过的路径可独立发布，或移植到 ApxInf/vLLM/SGLang。审核中的 PR 保持 OPEN 状态。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "剖析瓶颈"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "有界任务"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选提交"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "接纳交付"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "裁决入账"
+          },
+          {
+            "from": "s1",
+            "to": "n2",
+            "label": "配方参考"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "未过合同则不接纳"
+          "from": "n4",
+          "to": "n3",
+          "label": "未过合同则不接纳",
+          "detail": "正确性或配对计时未过时，候选被拒绝，Manager 根据验证证据改派任务或停止该路径。"
         }
       },
       "upstreamPrs": [
@@ -1002,6 +2243,56 @@
           "title": "feat(metal_inkling2): add native Metal Inkling-2-Mini engine with MTP, exact speculative sampling, dense quant, ring-KV, and ragged batching"
         }
       ],
+      "coreIdea": {
+        "problem": "vLLM、SGLang 这类通用引擎仓库又大又耦合，编码 Agent 很难看清一条完整执行路径。直接在多后端单体里改代码，编译与回归成本高，也难以判断某次加速是否只对当前模型成立。",
+        "insight": "EvoEngine（论文名 EngineTailor）把单模型、单设备、单负载放进最小但完整的引擎沙箱，让 Agent 读完整前向、KV 路径与生成循环。独立只读验证器对照固定参考并做配对计时，通过的优化可独立发布或回馈上游。",
+        "principles": [
+          {
+            "title": "最小完整沙箱",
+            "detail": "沙箱保留一条目标的完整执行路径，同时去掉无关后端。Agent 可以自由重构，而不必在通用服务单体里寻找入口。"
+          },
+          {
+            "title": "Manager/Worker 分工",
+            "detail": "Manager 剖析瓶颈并派发有界任务，Worker 在隔离 worktree 中实现。合并后 Worker 需要 rebase 并重跑检查。"
+          },
+          {
+            "title": "只读验收面",
+            "detail": "验证器执行 guard、正确性、阴性对照与独立复跑。WIN 表示达到预先声明的目标，ENABLE 表示独立配对测量确认稳定加速。"
+          },
+          {
+            "title": "多路交付",
+            "detail": "通过的路径可导出为独立目标引擎，或按移植指南回馈 ApxInf、vLLM、SGLang。配方库记录有效条件与失败条件。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "跨设备目标沙箱",
+          "tag": "硬件适配",
+          "detail": "公开目标覆盖 Apple silicon、NVIDIA GPU 与 Jetson，任务包括语言生成、多模态、音视频与机器人控制。各后端依赖互不泄漏。"
+        },
+        {
+          "title": "配对端到端计时",
+          "tag": "验证门控",
+          "detail": "验收不只看 Kernel 微基准，而要在目标负载上与参考实现配对计时。未过合同的改动不会进入交付。"
+        },
+        {
+          "title": "上游 ApxInf 回馈",
+          "tag": "工程落地",
+          "detail": "已向 ApxInf 提交 #283、#284 等优化 PR，当前仍在审核，不能记为已合入。另有 Metal 移植案例。"
+        },
+        {
+          "title": "配方与移植指南",
+          "tag": "架构设计",
+          "detail": "recipes 记录可迁移技巧及其适用条件，移植指南说明如何在另一引擎复测。这避免把沙箱里的局部胜利直接当成上游结论。"
+        },
+        {
+          "title": "CLI 合同解耦",
+          "tag": "架构设计",
+          "detail": "控制面通过薄 CLI 合同驱动各硬件沙箱。新增加速器只需实现同一合同，而不必改 Manager 逻辑。"
+        }
+      ],
+      "differentiator": "同层 SkyDiscover 是通用发现平台，crit 提供引擎积木，JITEngine 发布已合成的 Mac 引擎，ApxInf 是下游边缘引擎。EvoEngine 的差异是“单目标最小完整沙箱 + 只读验证器”，适合让 Agent 看清一条执行路径后再回馈成熟引擎。若要优化一个明确的模型-设备组合，选它。",
       "metrics": {
         "host": "github.com",
         "stars": 34,
@@ -1038,38 +2329,146 @@
       "integration": "Apache-2.0 工具包，面向 NVIDIA GPU 与开源大模型。提供推理策略插件、Kernel 模板和多引擎统一服务层；适合让 Agent 组装并持有自己的引擎，而不是给 vLLM 打补丁。",
       "limitations": "擅长在明确质量预算下构建和演进专用引擎。它不是现成的多租户生产集群，也不覆盖 AMD/昇腾作为一等平台；公开案例不能外推到所有模型与 GPU。",
       "architecture": {
+        "summary": "质量预算与模型/GPU 约束进入后，Agent 组装策略插件并调优 Kernel 模板，漂移门禁对照检查点，通过的引擎被钉扎并挂到统一服务路由。",
         "nodes": [
           {
             "id": "n1",
             "label": "质量预算",
-            "sublabel": "模型与 GPU",
-            "role": "input"
+            "sublabel": "模型、GPU 与漂移上限",
+            "role": "input",
+            "stage": "main",
+            "detail": "使用者指定检查点、目标 GPU 以及允许的质量偏离。这构成后续所有构建与调优的合同。"
           },
           {
             "id": "n2",
-            "label": "组装引擎",
-            "sublabel": "策略+Kernel",
-            "role": "optimizer"
+            "label": "引擎组装规划",
+            "sublabel": "策略与路由",
+            "role": "planner",
+            "stage": "main",
+            "detail": "选择要启用的推理策略插件、Kernel 模板与服务路由。新增模型时只增加路由，不改已有引擎。"
           },
           {
             "id": "n3",
-            "label": "漂移门禁",
-            "sublabel": "对照检查点",
-            "role": "verifier"
+            "label": "模板调优",
+            "sublabel": "按机器 Kernel",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "在目标机器上调优 Kernel 模板，并可让 Agent 继续修复或加速。输出是候选引擎构建。"
           },
           {
             "id": "n4",
-            "label": "钉扎交付",
-            "sublabel": "可继续调优",
-            "role": "output"
+            "label": "漂移门禁",
+            "sublabel": "对照检查点",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "测量构建相对检查点的质量漂移与速度。超出预算则不合格，不能进入钉扎交付。"
+          },
+          {
+            "id": "s1",
+            "label": "钉扎部件库",
+            "sublabel": "策略插件与模板",
+            "role": "memory",
+            "stage": "support",
+            "detail": "保存已固定的策略、Kernel 模板与引擎设置。部件在使用者更改前保持不变，便于复现与消融。"
+          },
+          {
+            "id": "s2",
+            "label": "统一服务层",
+            "sublabel": "crit serve 路由",
+            "role": "output",
+            "stage": "support",
+            "detail": "把多个专用引擎挂到同一地址，按请求加载对应路由。交付的是可继续调优的引擎，而不是一次性脚本。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "合同与目标"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "组装计划"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选构建"
+          },
+          {
+            "from": "s1",
+            "to": "n2",
+            "label": "钉扎部件"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "合格后上线"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "钉扎新版本"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "超预算则不合格"
+          "from": "n4",
+          "to": "n3",
+          "label": "超预算则不合格",
+          "detail": "质量漂移超出预算或性能未达预期时，构建被拒绝，Agent 在钉扎部件上继续调优，而不是放宽对照检查点。"
         }
       },
+      "coreIdea": {
+        "problem": "让 Agent 从零拼出可用推理引擎时，请求处理、内存管理和清理会先吃掉大量时间，优化还没开始。缺少可复用策略、按机器调过的 Kernel 模板和统一服务层时，每个新模型都像重新做一遍引擎。",
+        "insight": "crit 提供 Agent 可组装的推理工具包：策略是带测试的插件，Kernel 以共享核心的模板形式按本机 GPU 与模型调优，多个引擎以路由方式挂在同一服务地址后。使用者先规定相对检查点的质量预算，超预算的构建不合格。",
+        "principles": [
+          {
+            "title": "质量预算先行",
+            "detail": "构建开始前设定允许偏离所选检查点的幅度。速度不能靠悄悄牺牲质量换来，超预算的引擎直接不合格。"
+          },
+          {
+            "title": "策略插件可消融",
+            "detail": "从成熟引擎中蒸馏的推理策略做成可开关插件，每个都有测试。消融可以测出某策略对当前模型与 GPU 到底贡献了多少。"
+          },
+          {
+            "title": "按机器调 Kernel 模板",
+            "detail": "Kernel 只对特定 GPU 与模型最快，因此以模板形式发布并在目标机器上调优，而不是假设一份通用实现到处最优。"
+          },
+          {
+            "title": "一部件钉扎",
+            "detail": "引擎部件保持钉扎，直到使用者主动更改。优化过程不能悄悄换掉对照基准，后续 Agent 仍可继续调优或接入下一个模型。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "Agent 组装引擎",
+          "tag": "工程落地",
+          "detail": "把 Hugging Face 模型交给编码 Agent，即可按 crit 流程构建专用引擎。适合“拥有自己的引擎”，而不是给 vLLM 打补丁。"
+        },
+        {
+          "title": "统一多模型服务",
+          "tag": "架构设计",
+          "detail": "每个模型是一条带自己插件、调优与设置的路由，crit serve 在同一地址后按请求加载。新增模型不改变其他引擎。"
+        },
+        {
+          "title": "可测策略积木",
+          "tag": "搜索进化",
+          "detail": "策略插件可单独关闭以测量贡献。Agent 调优时可以针对当前瓶颈开关策略，而不是重写整条推理路径。"
+        },
+        {
+          "title": "质量门可配置",
+          "tag": "验证门控",
+          "detail": "质量阈值由使用者定义，构建全程对照检查点测量。这让“快多少、能漂多少”成为显式合同。"
+        },
+        {
+          "title": "持续接入新模型",
+          "tag": "工程落地",
+          "detail": "已有引擎上可以再接入新模型并做最终调优。公开案例给出一次模型接入的时间与费用量级，但不能外推到所有模型。"
+        }
+      ],
+      "differentiator": "同层 SkyDiscover 从规格合成系统，EvoEngine 用最小沙箱优化单目标，JITEngine 发布 Mac 专用引擎，ApxInf 面向边缘具身。crit 的差异是给 Agent 一套可钉扎、可消融、可统一服务的引擎积木，并让质量预算先于速度。若要在 NVIDIA GPU 上让 Agent 构建并持有专用引擎，选它。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -1107,38 +2506,146 @@
       "integration": "Apache-2.0 独立引擎，优先具身智能，后端包括 Jetson Thor/Orin、Xavier 与 RTX 4090 等。适合边缘部署；与云端 vLLM/SGLang 的关系是可接收其回馈的优化，而不是互相替换。",
       "limitations": "擅长边缘与具身场景的专用推理。它不是通用数据中心服务引擎，也不提供完整的 RSI 搜索 harness；模型支持以仓库功能矩阵为准，未列出的模型需要另行适配。",
       "architecture": {
+        "summary": "边缘负载与设备约束进入 Rust 运行时后，引擎按模型矩阵演进 Kernel 与后端，设备验收检查精度与延迟，通过的版本进入发布矩阵，并可接收上游优化 PR。",
         "nodes": [
           {
             "id": "n1",
             "label": "边缘负载",
             "sublabel": "VLA 与设备",
-            "role": "input"
+            "role": "input",
+            "stage": "main",
+            "detail": "输入目标模型、精度档与设备后端。具身场景通常还约束单请求动作延迟与能耗。"
           },
           {
             "id": "n2",
-            "label": "引擎演进",
-            "sublabel": "Rust 与 Kernel",
-            "role": "optimizer"
+            "label": "模型接入规划",
+            "sublabel": "矩阵与后端",
+            "role": "planner",
+            "stage": "main",
+            "detail": "根据功能矩阵选择已支持路径或规划新模型适配。它决定走 CUDA、Metal 还是其他后端实现。"
           },
           {
             "id": "n3",
-            "label": "设备验收",
-            "sublabel": "精度与延迟",
-            "role": "verifier"
+            "label": "引擎与 Kernel 演进",
+            "sublabel": "运行时演进",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "实现或接入模型前向、设备 Kernel 与精度路径。也可接收来自 EvoEngine 等上游的已验证改动。"
           },
           {
             "id": "n4",
+            "label": "设备验收",
+            "sublabel": "精度与延迟",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "在目标设备上检查输出正确性与性能。未通过的改动不进入发布矩阵。"
+          },
+          {
+            "id": "s1",
+            "label": "模型支持矩阵",
+            "sublabel": "已验证组合",
+            "role": "memory",
+            "stage": "support",
+            "detail": "记录已支持的模型、精度与硬件组合。它是使用者判断能否直接部署的依据。"
+          },
+          {
+            "id": "s2",
             "label": "边缘发布",
-            "sublabel": "模型矩阵",
-            "role": "output"
+            "sublabel": "设备可运行引擎",
+            "role": "output",
+            "stage": "support",
+            "detail": "交付可在目标设备运行的引擎版本。它不是数据中心多租户服务框架。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "模型与设备"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "适配计划"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选构建"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "验收发布"
+          },
+          {
+            "from": "s1",
+            "to": "n2",
+            "label": "已支持组合"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "更新矩阵"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "未过设备验收则回退"
+          "from": "n4",
+          "to": "n3",
+          "label": "未过设备验收则回退",
+          "detail": "目标设备上的精度或延迟未达标时，回退该构建并继续演进引擎或 Kernel，而不是把未验收版本写入支持矩阵。"
         }
       },
+      "coreIdea": {
+        "problem": "具身智能与边缘设备需要在 Jetson 等硬件上稳定运行 VLA/WAM 模型，通用云端推理框架往往过重，也缺少面向 Agent 开发的演进流程。边缘侧还要同时兼顾精度档位、能耗与设备后端差异。",
+        "insight": "ApxInf 用 Rust 实现面向 Agent 时代的边缘推理引擎，优先具身智能模型，并作为 EvoEngine 等优化框架的下游落地目标。它本身是可运行引擎，优化可以来自仓库内演进，也可以接收上游沙箱验证过的改动。",
+        "principles": [
+          {
+            "title": "边缘优先的模型矩阵",
+            "detail": "首发与后续支持集中在 PI0.5 等 VLA 以及部分 VLM/Decision 模型，设备覆盖 Jetson Thor/Orin、Xavier、RTX 4090 等。未列出的模型需要另行适配。"
+          },
+          {
+            "title": "多精度后端",
+            "detail": "支持 BF16、FP8、INT8 等精度，并按设备后端接入 CUDA 以及部分国产/Apple 路径。验收按模型与设备分别进行。"
+          },
+          {
+            "title": "Agent 友好演进",
+            "detail": "仓库强调 Agent 化开发与自动演进，降低定制模型接入成本。它提供的是引擎实现面，而不是完整的 RSI 搜索 harness。"
+          },
+          {
+            "title": "承接上游优化",
+            "detail": "EvoEngine 沙箱中验证过的优化可以 PR 形式进入 ApxInf。接纳仍取决于上游只读验证与本仓库的模型/设备验收。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "Rust 边缘运行时",
+          "tag": "架构设计",
+          "detail": "核心用 Rust 实现，并链接后端原生依赖。适合资源受限设备上的长期运行，而不是数据中心多租户调度。"
+        },
+        {
+          "title": "具身模型优先",
+          "tag": "工程落地",
+          "detail": "优先 VLA/WAM，公开支持 PI0.5、GR00T、SmolVLA 等。这与通用 LLM serving 引擎的目标负载不同。"
+        },
+        {
+          "title": "多硬件后端",
+          "tag": "硬件适配",
+          "detail": "NVIDIA CUDA 为一等路径，并有 Hygon、MetaX、Apple Metal/MLX 等文档或可选特性。跨平台标签反映这种多后端现状。"
+        },
+        {
+          "title": "作为优化落地目标",
+          "tag": "工程落地",
+          "detail": "EvoEngine 档案中的 ApxInf PR 展示了沙箱优化向该引擎回馈的路径。审核中的 PR 不能记为已合入。"
+        },
+        {
+          "title": "设备侧验收",
+          "tag": "验证门控",
+          "detail": "按模型与设备检查推理正确性与延迟。作为下游引擎时，它消费上游验证结论，同时仍要在目标设备上复测。"
+        }
+      ],
+      "differentiator": "同层其他项目或是生成平台、或是 Mac 引擎集合。ApxInf 是可部署的边缘/具身专用引擎，也是 EvoEngine 的下游。若目标设备是 Jetson 等边缘硬件、模型是 VLA，选它来运行；若要让 Agent 在沙箱里发现优化，先用 EvoEngine 再回馈到 ApxInf。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -1176,38 +2683,146 @@
       "integration": "Apache-2.0，面向 Apple Silicon Mac，提供 OpenAI 与 Anthropic 兼容接口，并可拉起 Claude Code、Codex 等本地 Agent。安装脚本按芯片与内存选择构建。",
       "limitations": "擅长在指定 Mac 与模型上提供更快的本地解码。它不是数据中心多卡引擎，也不覆盖 NVIDIA/AMD 服务集群；公开加速比均相对同一台 Mac 上的对照服务器，不能直接外推到其他硬件。",
       "architecture": {
+        "summary": "模型与 Mac 规格确定后，合成流程改写专用引擎并在同机对照，检查与审计通过后发布本地服务；安装器再按芯片与内存选择构建。",
         "nodes": [
           {
             "id": "n1",
-            "label": "模型芯片",
+            "label": "模型与芯片",
             "sublabel": "Mac 规格",
-            "role": "input"
+            "role": "input",
+            "stage": "main",
+            "detail": "输入目标模型、芯片与内存容量。这些约束决定量化、专家驻留和是否需要提高 GPU wired memory 限制。"
           },
           {
             "id": "n2",
-            "label": "即时合成",
-            "sublabel": "专用执行码",
-            "role": "optimizer"
+            "label": "合成规划",
+            "sublabel": "构建目标",
+            "role": "planner",
+            "stage": "main",
+            "detail": "为该模型-机器组合确定要优化的执行路径与对照基线。输出是本轮合成会话的目标与检查清单。"
           },
           {
             "id": "n3",
-            "label": "同机对照",
-            "sublabel": "检查与位级",
-            "role": "verifier"
+            "label": "引擎改写",
+            "sublabel": "专用执行码",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "编码 Agent 编辑引擎、运行测试，并实现该机器上的关键路径优化。输出是候选构建。"
           },
           {
             "id": "n4",
-            "label": "本地引擎",
-            "sublabel": "OpenAI 接口",
-            "role": "output"
+            "label": "同机对照",
+            "sublabel": "检查与位级",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "候选必须通过全部检查，并在同一台 Mac 上以明确优势击败当前最佳。部分运行还有审计 Agent 查作弊。"
+          },
+          {
+            "id": "s1",
+            "label": "已发布引擎集",
+            "sublabel": "按机器选型",
+            "role": "memory",
+            "stage": "support",
+            "detail": "保存七个已测构建及其 README 细节。安装脚本从中选择适合当前芯片与内存的版本。"
+          },
+          {
+            "id": "s2",
+            "label": "本地服务",
+            "sublabel": "本地兼容接口",
+            "role": "output",
+            "stage": "support",
+            "detail": "发布后的引擎在本机端口提供兼容接口，并可启动本地编码 Agent。运行期不再改写引擎。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "机器约束"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "合成任务"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选构建"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "胜出后发布"
+          },
+          {
+            "from": "s1",
+            "to": "s2",
+            "label": "安装所选构建"
+          },
+          {
+            "from": "n1",
+            "to": "s1",
+            "label": "芯片内存匹配"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "未明显胜出则丢弃"
+          "from": "n4",
+          "to": "n3",
+          "label": "未明显胜出则丢弃",
+          "detail": "检查失败或同机对照没有明确优势时，候选构建被丢弃，合成会话继续改引擎直到出现可发布版本。"
         }
       },
+      "coreIdea": {
+        "problem": "Mac 上的通用本地服务器要兼顾多种模型，难以吃满统一内存和具体芯片带宽。同一模型在 24 GB 与 48 GB 机器上的最优专家驻留、量化与投机策略也不同，一份通用实现很难同时最快。",
+        "insight": "JITEngine 收集由 SkyDiscover 按模型与 Apple Silicon 即时合成的专用服务引擎。编码 Agent 改引擎、跑测试，并在同一会话里与当前最优构建对打；只有通过全部检查并以明确优势胜出的构建才会发布。",
+        "principles": [
+          {
+            "title": "按芯片与内存选型",
+            "detail": "同一模型为不同 Mac 提供不同构建，安装脚本按芯片与内存选择。内存不足时会降低预算并更多从 SSD 读专家，速度下降但公开测试称输出保持不变。"
+          },
+          {
+            "title": "同机会话对打",
+            "detail": "合成过程在同一会话中把新构建与当前最佳对照。没有明显优势的构建不会保留，避免把噪声波动当成进步。"
+          },
+          {
+            "title": "检查与审计",
+            "detail": "构建必须通过全部检查。部分运行由独立审计 Agent 查找基准作弊；Flash-Next 在 M4 Pro 上保留的构建与初版输出位级一致。"
+          },
+          {
+            "title": "本地双 API 服务",
+            "detail": "发布后的引擎提供 OpenAI 与 Anthropic 兼容接口，并可拉起 Claude Code、Codex 等本地 Agent。合成发生在构建期，运行期是普通本地服务。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "七个专用引擎",
+          "tag": "工程落地",
+          "detail": "公开集合覆盖 Qwen3.6、Flash-Next、Flint、Qwen3-1.7B 等在 M2/M4 Pro 上的构建。加速比均相对同一台 Mac 上的对照服务器。"
+        },
+        {
+          "title": "统一内存优化",
+          "tag": "硬件适配",
+          "detail": "针对 Apple 统一内存做专家驻留、SSD 流式读取、量化 Kernel 与投机解码等。这些策略绑定具体芯片与内存容量。"
+        },
+        {
+          "title": "一键安装运行",
+          "tag": "工程落地",
+          "detail": "安装脚本按机器选择构建并下载钉扎 revision 的模型。适合在 Mac 上快速拉起本地服务或编码 Agent。"
+        },
+        {
+          "title": "位级一致案例",
+          "tag": "验证门控",
+          "detail": "部分引擎默认走精确路径，投机解码也强调 exact by default。引用速度时仍应同时看该引擎 README 的正确性说明。"
+        },
+        {
+          "title": "SkyDiscover 合成来源",
+          "tag": "搜索进化",
+          "detail": "引擎由 SkyDiscover 的编码 Agent 流程合成，而不是手写一份通用服务器。JITEngine 仓库发布的是合成结果与安装体验。"
+        }
+      ],
+      "differentiator": "同层 SkyDiscover 是合成平台，EvoEngine 可优化 Apple 目标沙箱，crit/ApxInf 偏 NVIDIA 或边缘。JITEngine 的差异是已经按 Mac 型号发布的专用引擎集合，使用者直接安装即可。若要在指定 Mac 上跑更快的本地解码，选它；若要自己合成新引擎，回到 SkyDiscover。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -1254,38 +2869,146 @@
         }
       ],
       "architecture": {
+        "summary": "服务剖析把瓶颈收成任务合同，多 Agent 并行改 Kernel，隔离 judge 验收后回灌引擎；KernelWiki 与硬件技能为后续任务提供经验。",
         "nodes": [
           {
             "id": "n1",
-            "label": "负载拆任务",
-            "sublabel": "服务瓶颈",
-            "role": "input"
+            "label": "服务瓶颈",
+            "sublabel": "engine-to-kernel",
+            "role": "input",
+            "stage": "main",
+            "detail": "剖析部署中的热点算子与真实形状，生成带基线与精度目标的任务合同。输入来自服务路径，而不是任意微基准。"
           },
           {
             "id": "n2",
-            "label": "并行改核",
-            "sublabel": "多 Agent",
-            "role": "optimizer"
+            "label": "任务调度",
+            "sublabel": "共享 GPU 并行",
+            "role": "planner",
+            "stage": "main",
+            "detail": "把多个 Kernel 任务分配到共享 GPU 与执行后端，并选择工作流与技能。输出是各 Agent 的优化任务。"
           },
           {
             "id": "n3",
-            "label": "隔离 Judge",
-            "sublabel": "正确性加速",
-            "role": "verifier"
+            "label": "并行改核",
+            "sublabel": "多 DSL Agent",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "编码 Agent 用 CUDA、Triton、CuTe 等语言改写 Kernel，并根据 judge 反馈继续迭代。"
           },
           {
             "id": "n4",
+            "label": "隔离 Judge",
+            "sublabel": "正确性与加速",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "检查提交的数值正确性，并测量相对基线的加速。未通过的 Kernel 不能进入引擎回灌。"
+          },
+          {
+            "id": "s1",
+            "label": "KernelWiki 技能",
+            "sublabel": "剖析经验",
+            "role": "memory",
+            "stage": "support",
+            "detail": "保存可迁移的硬件技能与优化笔记。Agent 按任务加载，而不是每次从零摸硬件特性。"
+          },
+          {
+            "id": "s2",
             "label": "回灌引擎",
-            "sublabel": "KernelWiki",
-            "role": "output"
+            "sublabel": "kernel-to-engine",
+            "role": "output",
+            "stage": "support",
+            "detail": "把通过 judge 的 Kernel 放回真实请求测试，确认服务路径收益。微基准胜利必须经过这一步才算落地。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "任务合同"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "并行任务"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "Kernel 提交"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "通过后回灌"
+          },
+          {
+            "from": "s1",
+            "to": "n3",
+            "label": "技能与先例"
+          },
+          {
+            "from": "s2",
+            "to": "n1",
+            "label": "服务复测"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "Judge 未过则重写"
+          "from": "n4",
+          "to": "n3",
+          "label": "Judge 未过则重写",
+          "detail": "正确性失败或加速不足时，judge 把证据返回给 Agent，继续改 Kernel，直到任务合同被满足或预算耗尽。"
         }
       },
+      "coreIdea": {
+        "problem": "真实服务里的 CUDA Kernel 优化，难点往往在任务定义和评测，而不是再写一版实现。若只在人造微基准上刷分，回到 SGLang/FlashInfer 服务路径后可能并不更快；多个 Agent 同时改 Kernel 时，也需要隔离的正确性与加速裁判。",
+        "insight": "KDA 把真实负载收成可执行任务合同，调度多个编码 Agent 在共享 GPU 上并行改写 Kernel，由隔离 judge 校验数值正确性与实测加速。服务路径上还有 engine-to-kernel 与 kernel-to-engine 两段，避免只在微基准上变快。",
+        "principles": [
+          {
+            "title": "任务合同",
+            "detail": "每个任务写明算子、负载、基线与精度目标。自定义任务建议放在独立目录，避免和框架代码缠在一起。"
+          },
+          {
+            "title": "并行 Agent + 隔离 Judge",
+            "detail": "多个编码 Agent 在共享 GPU 上并行优化，提交由隔离 judge 检查正确性并测量相对基线的加速。Agent 自己的完成声明不算裁决。"
+          },
+          {
+            "title": "服务双向工作流",
+            "detail": "engine-to-kernel 把部署瓶颈收成 Kernel 任务，kernel-to-engine 再把优化后的 Kernel 放回真实请求测试。这把微基准胜利和服务收益连起来。"
+          },
+          {
+            "title": "多 DSL 与多后端",
+            "detail": "内置任务支持 CUDA C++、CuTe DSL、Triton、TileLang 与 TIRx，执行后端包括 Docker、单卡容器、Slurm 等。硬件技能覆盖 Hopper 与 Blackwell。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "真实负载 Kernel 任务",
+          "tag": "评测范式",
+          "detail": "任务来自服务引擎剖析出的瓶颈，而不是随意挑选的教学算子。这让优化目标与线上形状更接近。"
+        },
+        {
+          "title": "KernelWiki 与技能",
+          "tag": "架构设计",
+          "detail": "硬件与剖析技能、KernelWiki 沉淀可迁移经验。工作流自动化外层服务交接和内层优化循环。"
+        },
+        {
+          "title": "竞赛与挑战成绩",
+          "tag": "评测范式",
+          "detail": "公开材料记录 Muse Spark 服务赛道冠军，以及 MLSys 2026 FlashInfer 竞赛多赛道名次。引用时应对应具体赛道与硬件。"
+        },
+        {
+          "title": "多语言实现",
+          "tag": "硬件适配",
+          "detail": "同一任务可用多种 Kernel DSL 实现，便于按团队熟悉的语言优化。Blackwell 路径还提供 TIRx 文档。"
+        },
+        {
+          "title": "可扩展执行后端",
+          "tag": "工程落地",
+          "detail": "从本机 Docker 到 Slurm 都能跑。适合把 KDA 接到已有 GPU 集群，而不绑死一种调度器。"
+        }
+      ],
+      "differentiator": "同层 ForgeKernel 强调参考晋升与架构课程，EvoKernel 强调可比较的隔离工作流，AKO4X 强调跨轮归档与 harness 共进化，KernelAgent 走 PyTorch→Triton 合成，CAKE2 面向昇腾。KDA 的差异是把服务瓶颈收成任务合同，并用隔离 judge 并行优化后再回灌引擎。若目标是 NVIDIA 服务路径上的真实 Kernel，选它。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -1333,38 +3056,146 @@
         }
       ],
       "architecture": {
+        "summary": "参考 Kernel 被剖析后生成架构优先课程，学生 Agent 按里程碑实现，同作业门禁通过后晋升为新参考，硬件探针结论写入跨算子知识库。",
         "nodes": [
           {
             "id": "n1",
             "label": "参考剖析",
-            "sublabel": "架构课程",
-            "role": "input"
+            "sublabel": "架构与瓶颈",
+            "role": "input",
+            "stage": "main",
+            "detail": "运行、计时并剖析当前参考 Kernel，识别结构限制。输入是参考实现与任务形状，而不是空白模板。"
           },
           {
             "id": "n2",
-            "label": "里程碑实现",
-            "sublabel": "学生编码",
-            "role": "optimizer"
+            "label": "课程规划",
+            "sublabel": "M0 到 Mk",
+            "role": "planner",
+            "stage": "main",
+            "detail": "生成架构优先的里程碑课程，先冻结易错结构决策。若测量显示必须换结构，arch agent 会回到 M0 修订。"
           },
           {
             "id": "n3",
-            "label": "正确性门禁",
-            "sublabel": "同作业计时",
-            "role": "verifier"
+            "label": "里程碑实现",
+            "sublabel": "学生编码",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "编码 Agent 按当前里程碑实现或调优 Kernel。输出是待同作业验收的候选。"
           },
           {
             "id": "n4",
+            "label": "同作业门禁",
+            "sublabel": "正确性+计时+剖析",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "同一 GPU 作业判定正确性、相对参考加速并收集剖析。失败则回退，增益落入噪声底则停止自进化。"
+          },
+          {
+            "id": "s1",
+            "label": "硬件知识库",
+            "sublabel": "按架构的 hw_kb",
+            "role": "memory",
+            "stage": "support",
+            "detail": "保存探针确认的硬件机制，供后续算子使用。写入条件是测量确认，而不是一次偶然加速。"
+          },
+          {
+            "id": "s2",
             "label": "晋升参考",
-            "sublabel": "硬件知识库",
-            "role": "output"
+            "sublabel": "下一代基线",
+            "role": "output",
+            "stage": "support",
+            "detail": "通过验收的 Kernel 成为下一轮参考，并可作为榜单或引擎侧实现。链条持续到硬件不再给出超过噪声的增益。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "架构画像"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "当前里程碑"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选 Kernel"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "验收晋升"
+          },
+          {
+            "from": "s2",
+            "to": "n1",
+            "label": "新参考"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "探针结论"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "正确性失败则回退"
+          "from": "n4",
+          "to": "n3",
+          "label": "正确性失败则回退",
+          "detail": "同作业门禁失败时回退候选并留在当前里程碑继续改；通过后才允许进入下一里程碑或晋升参考。"
         }
       },
+      "coreIdea": {
+        "problem": "从参考 Kernel 继续往上优化时，最容易先改错的是架构决策，而且专家库实现并不等于硬件上限。若每轮都从同一参考重来，已经超过专家的实现也无法成为下一轮起点。",
+        "insight": "ForgeKernel 先跑、计时并剖析参考实现，生成架构优先的里程碑课程；每个通过验收的 Kernel 晋升为下一轮参考。GPU 探针确认的硬件机制写入按架构划分的知识库，供后续算子使用。",
+        "principles": [
+          {
+            "title": "架构决策先冻结",
+            "detail": "Kernel 拆分、tile、warp 角色与寄存器/共享内存预算等最难改的决定放在 M0，通过门禁后冻结。后续里程碑只在该结构内调优。"
+          },
+          {
+            "title": "参考晋升自进化",
+            "detail": "每个被接受的 Kernel 成为下一轮参考，链条在增益落入噪声底时停止。论文称每一代晋升参考都还能再被超过。"
+          },
+          {
+            "title": "同作业三重判定",
+            "detail": "每个 GPU 作业同时判定正确性、相对参考计时并剖析。正确性失败即回退，避免把错误实现晋升为新参考。"
+          },
+          {
+            "title": "跨算子硬件知识",
+            "detail": "经硬件探针确认的机制按 GPU 架构写入 hw_kb，并规定给后续算子。知识来自测量，而不是未验证的提示词经验。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "超越专家库的链条",
+          "tag": "搜索进化",
+          "detail": "论文在 Hopper/Blackwell 的 27 个算子上报告匹配或超过多数专家库 Kernel。具体数字绑定论文设定，不能外推到未测算子。"
+        },
+        {
+          "title": "双榜公开成绩",
+          "tag": "评测范式",
+          "detail": "README 称在 NVIDIA SOL-ExecBench 的 FlashInfer-Bench 榜单与华为 CANN-Bench 取得第 1。名次需对照当时榜单理解。"
+        },
+        {
+          "title": "教师写正确性裁判",
+          "tag": "验证门控",
+          "detail": "教师仅根据算子描述写正确性裁判，并先对照参考校准。这减少学生 Agent 自己改测试的空间。"
+        },
+        {
+          "title": "NVIDIA 与昇腾",
+          "tag": "硬件适配",
+          "detail": "主路径支持 NVIDIA Hopper/Blackwell 的 CuTe DSL 与 CUDA，并在昇腾 CANN-Bench 有公开成绩。一次运行通常以小时计。"
+        },
+        {
+          "title": "Claude Code 启动",
+          "tag": "工程落地",
+          "detail": "提供 forge CLI 与 /forge-start skill。GPU 可在本机或 SSH 主机，Nsight Compute 可选但推荐。"
+        }
+      ],
+      "differentiator": "同层 KDA 从服务瓶颈拆任务，AKO4X 做跨轮归档与 harness 提案，EvoKernel 比较工作流。ForgeKernel 的差异是“参考晋升 + 架构优先课程 + 跨算子硬件知识库”。若已有参考 Kernel、目标是持续超过专家实现，选它。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -1402,38 +3233,141 @@
       "integration": "Apache-2.0，CLI 为 hiker。支持 Claude Code、Codex、Antigravity，面向 NVIDIA GPU，默认可跑 SOL-ExecBench 与自定义算子。也是 EvoInfer 的默认 Kernel 优化器。",
       "limitations": "擅长可复现的 Kernel 工作流比较与隔离评测。公开结果多为单次运行，不能据此给模型或 flow 排名；共享记忆默认关闭，且主要针对 Claude Code。它不是端到端服务引擎。",
       "architecture": {
+        "summary": "主机读取 run 配置后，flow 在隔离工作区安排 Agent 回合；Agent 向主机借 GPU 并提交快照，broker 官方评分，gate 根据分数与退出原因决定任务是否完成。",
         "nodes": [
           {
             "id": "n1",
             "label": "任务规格",
-            "sublabel": "隔离工作区",
-            "role": "input"
+            "sublabel": "SPEC 与预算",
+            "role": "input",
+            "stage": "main",
+            "detail": "生成任务接口、硬件、指标与配额说明。Agent 在工作区里只能看到这些合同与本轮提示。"
           },
           {
             "id": "n2",
-            "label": "Flow 编排",
-            "sublabel": "Agent 改核",
-            "role": "optimizer"
+            "label": "Python Flow",
+            "sublabel": "谁做、给什么、何时停",
+            "role": "planner",
+            "stage": "main",
+            "detail": "决定下一轮角色、上下文与停止条件。比较工作流时，只换 flow，任务与 GPU 池保持不变。"
           },
           {
             "id": "n3",
-            "label": "主机评分",
-            "sublabel": "官方门禁",
-            "role": "verifier"
+            "label": "隔离 Agent 回合",
+            "sublabel": "改核与自测",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "Agent 在无 GPU 工作区改 Kernel，通过 hiker 申请主机 GPU 做自测。提交后可继续优化，同时等待 ticket。"
           },
           {
             "id": "n4",
-            "label": "最佳提交",
-            "sublabel": "可选共享记忆",
-            "role": "output"
+            "label": "主机 Gate",
+            "sublabel": "官方分数",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "根据 broker 的官方分数和 flow 退出原因决定是否完成任务。Agent 的完成声明不算数。"
+          },
+          {
+            "id": "s1",
+            "label": "GPU Broker",
+            "sublabel": "快照评估与账本",
+            "role": "memory",
+            "stage": "support",
+            "detail": "主机评估提交快照并写入账本，跟踪最佳 commit。工作区与评分面分离，减少改分空间。"
+          },
+          {
+            "id": "s2",
+            "label": "可选共享记忆",
+            "sublabel": "跨任务笔记",
+            "role": "memory",
+            "stage": "support",
+            "detail": "打开共享后，选择加入的会话可读写同一记忆目录。独立对照实验应关闭，以免污染比较。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "任务合同"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "本轮提示"
+          },
+          {
+            "from": "n3",
+            "to": "s1",
+            "label": "提交快照"
+          },
+          {
+            "from": "s1",
+            "to": "n4",
+            "label": "官方分数"
+          },
+          {
+            "from": "s2",
+            "to": "n3",
+            "label": "可选记忆"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
+          "from": "n4",
           "to": "n2",
-          "label": "官方分未升则继续"
+          "label": "官方分未升则继续",
+          "detail": "官方分数未提升或 flow 未宣布完成时，规划器按预算安排下一轮，Agent 根据账本与自测继续改 Kernel。"
         }
       },
+      "coreIdea": {
+        "problem": "比较不同 Kernel Agent 工作流时，如果记忆、GPU 占用和提交规则都藏在 Agent 自己的 harness 里，结果很难复现。Agent 还可能在工作区里直接碰 GPU 或改评分，导致“谁更快”无法对照。",
+        "insight": "EvoKernel 把调度放在编码 Agent 之外：Python flow 决定下一轮谁来做、给什么上下文、何时停止；工作区没有 GPU，主机 broker 评估提交快照，门禁只认官方分数和 flow 退出原因。",
+        "principles": [
+          {
+            "title": "Flow 外置调度",
+            "detail": "编码 Agent 的会话本身不知道回合截止、交接后什么能留下、哪些 GPU 结果算数。内置 skill 向 Agent 解释这些规则，真正的调度仍由外部 flow 执行。"
+          },
+          {
+            "title": "工作区无 GPU",
+            "detail": "Agent 通过 hiker 向主机申请 GPU 测试。Docker 后端下每次 GPU 作业跑在短生命周期容器里，避免工作区长期占卡或拿到 Docker socket。"
+          },
+          {
+            "title": "异步官方评估",
+            "detail": "提交通过预检后返回 ticket，Agent 可继续改 Kernel，主机在后台评估快照。自测帮助迭代，最终门禁只看官方分数。"
+          },
+          {
+            "title": "可选跨任务记忆",
+            "detail": "默认各任务记忆独立；打开 memory_sharing 后，选择加入的 Claude Code 会话共享可写目录。做独立对照时应保持关闭。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "可比较工作流",
+          "tag": "评测范式",
+          "detail": "可以在同一任务、预算与 GPU 池上比较单模型与双模型接力等 flow。这让“换工作流”成为可实验变量。"
+        },
+        {
+          "title": "多 CLI 支持",
+          "tag": "工程落地",
+          "detail": "支持 Claude Code、Codex、Antigravity。hiker CLI 选择基准任务或自定义算子，并设置每任务时间预算。"
+        },
+        {
+          "title": "SOL-ExecBench 对接",
+          "tag": "验证门控",
+          "detail": "默认可跑 SOL-ExecBench 任务，使用基准记录的基线与 Speed-of-Light 估计。官方分数来自主机，而不是 Agent 自报。"
+        },
+        {
+          "title": "作为 EvoInfer 优化器",
+          "tag": "架构设计",
+          "detail": "EvoInfer 的 block/layer 调优默认适配 EvoKernel。引擎级 harness 与算子级搜索因此可以分工。"
+        },
+        {
+          "title": "提交账本",
+          "tag": "工程落地",
+          "detail": "主机把评估结果写入 submissions 账本，并跟踪每任务最佳提交。便于复盘一次 run 里哪些快照真正被官方接受。"
+        }
+      ],
+      "differentiator": "同层 KDA 强调服务任务与 judge，ForgeKernel 强调参考晋升，AKO4X 强调跨轮归档。EvoKernel 的差异是把 GPU、提交与官方评分全部放到主机侧，专门服务可复现的工作流比较。若要公平对照不同 Agent/flow，选它；若要直接冲服务引擎 Kernel，看 KDA 或 ForgeKernel。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -1479,38 +3413,152 @@
         }
       ],
       "architecture": {
+        "summary": "算子规格进入阶段化生成链，路由器选择 DSL 轨道，生成或进化模式产出候选，精度与性能评估通过后交付可部署算子；CAKE Book 与自我进化 Agent 把测量经验写回后续任务。",
         "nodes": [
           {
             "id": "n1",
-            "label": "算子规格",
-            "sublabel": "精度约束",
-            "role": "input"
+            "label": "算子合同",
+            "sublabel": "规格与用例表",
+            "role": "input",
+            "stage": "main",
+            "detail": "把自然语言或 api 描述编译成算子合同，固定签名、形状约束与用例。后续参考、路由与评估都从这份合同派生。"
           },
           {
             "id": "n2",
-            "label": "协作进化",
-            "sublabel": "AscendC 变体",
-            "role": "optimizer"
+            "label": "DSL 路由器",
+            "sublabel": "可行轨道选择",
+            "role": "planner",
+            "stage": "main",
+            "detail": "根据结构画像与历史评估，在可行代码生成轨道中选择或探索。输出是本轮采用的 DSL 基线路径。"
           },
           {
             "id": "n3",
-            "label": "精度评估",
-            "sublabel": "隐藏集检查",
-            "role": "verifier"
+            "label": "生成与进化",
+            "sublabel": "tiling + AscendC",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "Generation 模式生成并修复一个算子；Evolution 模式并行派生变体并继续优化。输出是待打包评估的实现。"
           },
           {
             "id": "n4",
-            "label": "优选交付",
-            "sublabel": "可部署算子",
-            "role": "output"
+            "label": "精度性能评估",
+            "sublabel": "标准集与隐藏集",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "构建、安装并对照参考做精度检查，再在真实 NPU 上剖析。未通过的变体不能作为推荐交付。"
+          },
+          {
+            "id": "s1",
+            "label": "CAKE Book",
+            "sublabel": "跨用户经验 wiki",
+            "role": "memory",
+            "stage": "support",
+            "detail": "积累经审查与上板验证的经验页。生成前会查询，避免重复已知失败。"
+          },
+          {
+            "id": "s2",
+            "label": "自我进化 Agent",
+            "sublabel": "路由与技能修订",
+            "role": "memory",
+            "stage": "support",
+            "detail": "从测量跑次中追踪、评判并编辑技能，把有证据的改进提升回路由、提示、修复模板与 CAKE Book。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "结构画像"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "选定轨道"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选算子"
+          },
+          {
+            "from": "s1",
+            "to": "n3",
+            "label": "经验查询"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "验证后回写"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "测量跑次"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
+          "from": "n4",
+          "to": "n3",
+          "label": "未过精度则换变体",
+          "detail": "编译、精度或性能评估失败时，生成模式进入修复，进化模式改选或派生其他变体，直到出现可部署实现。"
+        },
+        "outerLoop": {
+          "from": "s2",
           "to": "n2",
-          "label": "未过精度则换变体"
+          "label": "元进化：修订路由与技能",
+          "detail": "Self-Evolving Agent 根据测量证据改进路由器、技能与修复模板；只有通过审查的经验才会进入 CAKE Book 并影响后续任务。"
         }
       },
+      "coreIdea": {
+        "problem": "昇腾自定义算子要同时写好 host tiling 与 device kernel，通用模型直接生成 AscendC 的成功率很低。只生成一段 Kernel 也不够：可交付单元必须能构建、打包、安装、绑定 Python，并在真实 NPU 上通过精度与性能评估。",
+        "insight": "CAKE 把算子意图收成可检查的阶段产物，用多 DSL 路由器在可行轨道中做测量驱动的选择，再以 Generation 与 Evolution 两种模式产出可部署 CANN 算子。CAKE Book 与 Self-Evolving Agent 把经审查的经验写回后续任务。",
+        "principles": [
+          {
+            "title": "阶段化可交付链",
+            "detail": "请求变成算子合同、PyTorch 参考、DSL 基线、host tiling、device 代码、软件包、Python 绑定与评估记录。每一步都是可检查对象，失败可以停在具体阶段。"
+          },
+          {
+            "title": "多 DSL 路由",
+            "detail": "路由器根据结构特征与历史评估分数，在多条代码生成轨道中选择，并探索可能超过当前优胜者的轨道。用户也可在合同里直接指定轨道。"
+          },
+          {
+            "title": "生成与进化分模式",
+            "detail": "Generation 模式产出一个可部署算子并做验证与修复；Evolution 模式复用共享产物、派生隔离变体，按编译、精度与性能排序。"
+          },
+          {
+            "title": "审查后的知识复用",
+            "detail": "CAKE Book 以跨用户 wiki 积累经验，条目需经审查与上板验证才成为规范。Self-Evolving Agent 从测量跑次中改进路由、技能与修复模板。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "可部署 CANN 算子",
+          "tag": "工程落地",
+          "detail": "交付物不是孤立 Kernel 文本，而是能安装绑定的自定义算子。这更接近工程师真正能上线的单位。"
+        },
+        {
+          "title": "CANN-Bench 评估",
+          "tag": "评测范式",
+          "detail": "论文在 Ascend 950PR 的 53 个 CANN-Bench 算子上报告标准集与隐藏集通过率及平均分。引用时应同时看隐藏集，避免只谈可见用例。"
+        },
+        {
+          "title": "Advisor 剖析",
+          "tag": "搜索进化",
+          "detail": "生成模式中的剖析助手诊断性能瓶颈并提出修改。进化模式则在已正确的算子上继续压设备时间。"
+        },
+        {
+          "title": "插件化分发",
+          "tag": "工程落地",
+          "detail": "作为 CANNBot 社区插件安装，提供 cake、cake-evo、cake-partial 等入口。使用需同时遵守 CANN 社区与插件许可。"
+        },
+        {
+          "title": "隐藏集防过拟合",
+          "tag": "验证门控",
+          "detail": "评估同时报告标准集与隐藏集。只在可见用例上通过、隐藏集失败的实现不能当成可交付结果。"
+        }
+      ],
+      "differentiator": "同层其他 Kernel 项目主要面向 CUDA/Triton。CAKE2 是昇腾上的协作进化方案，交付可部署 CANN 算子，并具备论文所述的知识复用与自我进化。若硬件是华为昇腾、目标是从规格生成或继续进化 AscendC 算子，选它；NVIDIA 服务 Kernel 看 KDA/ForgeKernel。",
       "upstreamPrs": [],
       "metrics": {
         "host": "gitcode.com",
@@ -1550,38 +3598,141 @@
       "integration": "Apache-2.0，面向 PyTorch/Triton，支持 NVIDIA CUDA 与 Intel XPU。提供 CLI 与 Gradio UI，LLM 可用 OpenAI、Anthropic 或自建 relay。适合 KernelBench 风格工作负载。",
       "limitations": "擅长把 PyTorch 程序合成为并优化 Triton Kernel。仓库自 2026-07 前后维护明显放缓，不宜当作持续演进的一线工具；它也不负责端到端服务调度或昇腾 AscendC 生成。",
       "architecture": {
+        "summary": "PyTorch 程序经静态分析与子图提取后并行生成 Triton Kernel，运行时校验通过再组回前向，硬件引导优化循环继续改进，最终交付组合 Kernel。",
         "nodes": [
           {
             "id": "n1",
             "label": "PyTorch 程序",
-            "sublabel": "子图提取",
-            "role": "input"
+            "sublabel": "问题与子图",
+            "role": "input",
+            "stage": "main",
+            "detail": "输入 KernelBench 风格或自定义 PyTorch 前向。静态分析决定走轻量路径还是完整融合流水线。"
           },
           {
             "id": "n2",
-            "label": "Triton 生成",
-            "sublabel": "NCU 引导",
-            "role": "optimizer"
+            "label": "合成规划",
+            "sublabel": "路由与工人数",
+            "role": "planner",
+            "stage": "main",
+            "detail": "根据问题结构选择生成路径，并配置并行种子与精炼轮次。输出是各子图的生成任务。"
           },
           {
             "id": "n3",
-            "label": "正确性校验",
-            "sublabel": "Roofline",
-            "role": "verifier"
+            "label": "Triton 生成优化",
+            "sublabel": "并行工人",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "并行生成 Kernel，并在优化阶段按硬件指标迭代融合与访存。输出是候选 Triton 实现。"
           },
           {
             "id": "n4",
-            "label": "合成交付",
-            "sublabel": "组合 Kernel",
-            "role": "output"
+            "label": "正确性校验",
+            "sublabel": "运行时 PASS",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "对照 PyTorch 参考做数值检查，并禁止静默回退。失败则重试或回退到另一条合成路径。"
+          },
+          {
+            "id": "s1",
+            "label": "运行产物目录",
+            "sublabel": "融合与会话记录",
+            "role": "memory",
+            "stage": "support",
+            "detail": "每次运行把融合代码、子图 JSON 与会话产物写到独立目录。便于复盘某次合成是如何组回前向的。"
+          },
+          {
+            "id": "s2",
+            "label": "组合 Kernel",
+            "sublabel": "重建前向",
+            "role": "output",
+            "stage": "support",
+            "detail": "用合成 Kernel 重建原前向并交付。只有校验通过的实现才会进入最终组合。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "静态分析"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "子图任务"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选 Kernel"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "校验后组合"
+          },
+          {
+            "from": "s1",
+            "to": "n3",
+            "label": "会话产物"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "校验失败则重试"
+          "from": "n4",
+          "to": "n3",
+          "label": "校验失败则重试",
+          "detail": "运行时校验失败或性能回退时，工人按精炼预算重试，必要时改走另一条合成路径。"
         }
       },
+      "coreIdea": {
+        "problem": "把 PyTorch 程序变成高性能 Triton Kernel，需要先正确翻译，再按真实硬件指标做融合与访存优化。一次提示生成很容易在正确性上失败，或生成无法组回原前向的碎片 Kernel。",
+        "insight": "KernelAgent 先做静态分析与子图提取，并行生成 Triton Kernel 并做严格运行时校验，再把合成 Kernel 组回原前向；随后由硬件指标引导的多智能体优化循环继续改进性能。",
+        "principles": [
+          {
+            "title": "先正确翻译再优化",
+            "detail": "生成阶段要求运行时测试通过，并禁止偷偷回退到 PyTorch。只有正确的 Triton 实现才会进入后续融合与性能优化。"
+          },
+          {
+            "title": "子图融合与重组",
+            "detail": "LLM 辅助重构把可融合子图分离出来，分别生成 Kernel，再端到端组回原前向。这样优化的是可运行程序，而不是孤立片段。"
+          },
+          {
+            "title": "硬件引导迭代",
+            "detail": "优化阶段由真实 GPU 指标驱动多轮融合与访存改进，每轮对照 PyTorch 参考做数值正确性并用 CUDA event 计时。性能回退会按策略撤回。"
+          },
+          {
+            "title": "路由到轻量或全流程",
+            "detail": "静态分析决定走直接 KernelAgent 路径还是完整 Fuser 流水线，失败时可自动回退。这避免所有问题都走最重的合成流程。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "PyTorch→Triton 合成",
+          "tag": "架构设计",
+          "detail": "从 KernelBench 风格程序出发，生成并校验 Triton Kernel，再组回前向。适合还没有手写 Kernel 的算子。"
+        },
+        {
+          "title": "多工人优化",
+          "tag": "搜索进化",
+          "detail": "优化流水线可并行多个 worker，会话产物写在独立 run 目录。便于比较不同种子与精炼轮次。"
+        },
+        {
+          "title": "CUDA 与 Intel XPU",
+          "tag": "硬件适配",
+          "detail": "支持 NVIDIA CUDA 与 Intel XPU。它不是昇腾或 AMD 的一等方案。"
+        },
+        {
+          "title": "正确性硬门",
+          "tag": "验证门控",
+          "detail": "生成与优化都对照参考做运行时校验。未通过的 Kernel 不能进入组合交付。"
+        },
+        {
+          "title": "维护节奏放缓",
+          "tag": "工程落地",
+          "detail": "仓库在 2026-07 前后更新明显放缓。它仍是理解 PyTorch 官方 Kernel 合成思路的重要开源实现，但不宜当作持续演进的一线工具。"
+        }
+      ],
+      "differentiator": "同层 KDA/ForgeKernel/AKO4X 更强调在已有 Kernel 或服务任务上持续压性能，CAKE2 面向昇腾。KernelAgent 的差异是从 PyTorch 程序自动合成并优化 Triton Kernel。若起点是 PyTorch 代码而不是已有 CUDA 实现，选它；若要冲 FlashInfer/SOL 榜，看其他同层项目。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -1621,43 +3772,152 @@
       "integration": "MIT 许可的模板仓库，当前主要驱动 Claude Code。默认 FlashInfer-Bench，可按 porting 指南替换基准；支持本地 GPU 与 Modal。适合需要跨轮记忆或 harness 共进化的 Kernel 优化。",
       "limitations": "擅长带归档的闭环 Kernel campaign，以及可选的 harness 改进。提案机制仍偏追加技能文档，主控目前只审核不主动提案；并行子代理与跨算子共享仍在路线图上。维护节奏在 2026-09 之后相对放缓。",
       "architecture": {
+        "summary": "主控选择父代并 spawn 隔离工作区，子 Agent 优化 Kernel 并接受基准评分，通过的变体进入家族归档；Mode 3 下提案经审核后改进 harness，再进入下一轮。",
         "nodes": [
           {
             "id": "n1",
-            "label": "任务模板",
-            "sublabel": "隔离工作区",
-            "role": "input"
+            "label": "算子请求",
+            "sublabel": "任务模板",
+            "role": "input",
+            "stage": "main",
+            "detail": "指定算子、数据集与起始 Kernel。spawn 生成隔离工作区，并复制技能与基准适配器。"
           },
           {
             "id": "n2",
-            "label": "子 Agent",
-            "sublabel": "优化 Kernel",
-            "role": "optimizer"
+            "label": "主控 Agent",
+            "sublabel": "选父代与提示",
+            "role": "planner",
+            "stage": "main",
+            "detail": "持久主控选择父代变体，给子 Agent 方向性提示，并在轮次结束后归档。Mode 3 还负责审核 harness 提案。"
           },
           {
             "id": "n3",
-            "label": "基准评分",
-            "sublabel": "正确性门禁",
-            "role": "verifier"
+            "label": "子 Agent 优化",
+            "sublabel": "隔离会话",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "子 Agent 在新工作区用技能、剖析器与基准迭代 Kernel。输出是候选实现与本轮指标。"
           },
           {
             "id": "n4",
-            "label": "跨轮归档",
-            "sublabel": "教训与死胡同",
-            "role": "output"
+            "label": "基准门禁",
+            "sublabel": "正确性与评分",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "默认经 FlashInfer-Bench 适配器评分，可挂 sanitize 与 cheat_check。未过正确性的实现不能成为归档冠军。"
+          },
+          {
+            "id": "s1",
+            "label": "家族归档",
+            "sublabel": "变体、教训与陷阱",
+            "role": "memory",
+            "stage": "support",
+            "detail": "按算子保存跨轮记忆与失败转录。下一轮主控据此选择父代与提示，避免重复死胡同。"
+          },
+          {
+            "id": "s2",
+            "label": "Harness 提案",
+            "sublabel": "Mode 3 工具链改进",
+            "role": "memory",
+            "stage": "support",
+            "detail": "成功轮次后，子 Agent 可提出技能或模板改进。主控证据审核后才改 harness，冻结评分面保持不变。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "任务身份"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "父代与提示"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "候选 Kernel"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "通过后归档"
+          },
+          {
+            "from": "s1",
+            "to": "n2",
+            "label": "跨轮记忆"
+          },
+          {
+            "from": "n3",
+            "to": "s2",
+            "label": "harness 提案"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "未过正确性不归档"
+          "from": "n4",
+          "to": "n3",
+          "label": "未过正确性不归档",
+          "detail": "基准正确性或评分未过时，候选不进入冠军归档，子 Agent 根据基准反馈继续改 Kernel。"
         },
         "outerLoop": {
-          "from": "n4",
+          "from": "s2",
           "to": "n2",
-          "label": "元进化：审核 harness 提案"
+          "label": "元进化：审核 harness 提案",
+          "detail": "Mode 3 在 Kernel 轮次成功后收集工具链改进提案，主控只采纳有证据且不破坏冻结评分面的改动。"
         }
       },
+      "coreIdea": {
+        "problem": "单次 Kernel 优化会话很难把上一轮的教训带到下一轮，更难让工具链自己变好。固定 skill 可以优化一个 Kernel，但跨轮记忆、失败目录和 harness 改进都缺少主控门禁。",
+        "insight": "AKO4X 用 campaign 多轮运行积累每算子归档；Mode 3 允许子 Agent 每轮提出对模板与工具链的改动，由主控证据审核后采纳。默认基准是 FlashInfer-Bench，评分与基线被冻结以保证跨轮可比。",
+        "principles": [
+          {
+            "title": "三种自治模式",
+            "detail": "Mode 1 是单次隔离会话；Mode 2 由持久主控多轮 spawn 子环境并归档；Mode 3 在成功轮次后增加 harness 提案阶段。按需要的自治程度选择。"
+          },
+          {
+            "title": "跨轮参考归档",
+            "detail": "每个算子家族保存工作变体、冻结基线、当前锚点、陷阱目录与失败转录。第 N 轮可以站在前几轮的教训上，而不是重开空白会话。"
+          },
+          {
+            "title": "可替换基准缝",
+            "detail": "所有基准调用走单一适配器。默认 FlashInfer-Bench，也可按移植指南换成其他基准，评分数学与 DSL skill 不必重写。"
+          },
+          {
+            "title": "主控审核 harness",
+            "detail": "Mode 3 中子 Agent 把改进写到提案文件，主控按证据决定是否改模板与技能。冻结范围包括任务身份与基准评分/基线，防止跨轮比较被悄悄改掉。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "FlashInfer-Bench 默认接线",
+          "tag": "评测范式",
+          "detail": "开箱支持多种 Kernel 语言、NCU 剖析与 sanitizer。适合直接在 MLSys/FlashInfer 风格任务上跑 campaign。"
+        },
+        {
+          "title": "渐进披露 SKILL",
+          "tag": "架构设计",
+          "detail": "按 DSL 与工具拆分的技能在启动时只加载摘要，正文按需读取。新增技能主要是往模板目录放文件夹。"
+        },
+        {
+          "title": "竞赛公开成绩",
+          "tag": "评测范式",
+          "detail": "README 报告在 MLSys 2026 五个竞赛 Kernel 上超过 FlashInfer 专家实现，并给出与同期 KDA 提交的对照。数字绑定其 B200 复测设定。"
+        },
+        {
+          "title": "审计账本",
+          "tag": "验证门控",
+          "detail": "主控决策写入只追加账本，正确性未过的 Kernel 不能进入归档冠军。这让跨轮改进可以事后审查。"
+        },
+        {
+          "title": "Mode 3 共进化",
+          "tag": "搜索进化",
+          "detail": "可选让 Agent 改进自己的模板与工具，而不只是 Kernel。提案机制目前偏追加技能文档，主控负责审核。"
+        }
+      ],
+      "differentiator": "同层 KDA 强调服务任务并行与 judge，ForgeKernel 强调参考晋升，EvoKernel 强调主机侧可复现评分。AKO4X 的差异是 campaign 归档加上可选的 harness 共进化。若需要跨轮记忆，或想让 Kernel 优化工具链本身被改进，选它。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -1703,36 +3963,89 @@
         }
       ],
       "architecture": {
+        "summary": "钉扎的语音服务任务交给 Agent 在单卡上迭代优化，独立评估器按质量与延迟门禁验收，通过的改进成为新基线，并可整理为上游 PR。",
         "nodes": [
           {
             "id": "n1",
-            "label": "语音任务",
+            "label": "语音任务包",
             "sublabel": "钉扎服务栈",
-            "role": "input"
+            "role": "input",
+            "stage": "main",
+            "detail": "提供 8 个 TTS/ASR 任务的源码、权重、依赖与协议。Agent 从固定初始基线出发，不能改模型权重。"
           },
           {
             "id": "n2",
-            "label": "Agent 优化",
+            "label": "RSI 编排",
             "sublabel": "单卡迭代",
-            "role": "optimizer"
+            "role": "planner",
+            "stage": "main",
+            "detail": "在持久优化容器中安排 Agent 改运行时，并把上一轮最佳结果作为新起点。预算与提交规则由基准固定。"
           },
           {
             "id": "n3",
-            "label": "独立评估",
-            "sublabel": "质量延迟门",
-            "role": "verifier"
+            "label": "Agent 优化",
+            "sublabel": "服务栈改动",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "编码 Agent 针对吞吐瓶颈修改 serving 实现。输出是待评估的提交，而不是自报分数。"
           },
           {
             "id": "n4",
-            "label": "新基线",
-            "sublabel": "上游 PR",
-            "role": "output"
+            "label": "独立评估器",
+            "sublabel": "质量延迟门",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "在新容器中对照初始基线测量流式与非流式吞吐，并检查质量、延迟与完整性。未过门禁不计分。"
+          },
+          {
+            "id": "s1",
+            "label": "轨迹与排行",
+            "sublabel": "公开日志",
+            "role": "memory",
+            "stage": "support",
+            "detail": "保存运行轨迹、提交与排行数据。复现与审计可以回到具体 run，而不是只看最终倍数。"
+          },
+          {
+            "id": "s2",
+            "label": "上游回流",
+            "sublabel": "sglang-omni PR",
+            "role": "output",
+            "stage": "support",
+            "detail": "被验证有价值的优化可以提交上游。目录中的 PR 徽章跟踪已核验状态。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "任务合同"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "优化回合"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "提交评估"
+          },
+          {
+            "from": "n4",
+            "to": "s1",
+            "label": "记录分数"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "可合入优化"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "未过门禁不计分"
+          "from": "n4",
+          "to": "n3",
+          "label": "未过门禁不计分",
+          "detail": "质量、延迟或完整性门禁失败时，该提交不计分，Agent 根据评估反馈继续改服务栈；通过后才更新基线。"
         }
       },
       "upstreamPrs": [
@@ -1785,6 +4098,56 @@
           "title": "[Perf][Qwen3-TTS] Reuse Base prefill and vocoder graphs"
         }
       ],
+      "coreIdea": {
+        "problem": "编码 Agent 能否把真实语音/多模态服务栈做快，需要可复现的生产任务，而不是玩具 Kernel。若 Agent 能改权重、改评测或只优化非流式路径，吞吐数字就会失真。",
+        "insight": "OpenRSI AI Infra Bench 与 SGLang-Omni 维护者共建 8 个 TTS/ASR 任务，让 Agent 在固定权重和单卡预算下迭代优化。独立评估器在质量与延迟硬约束下验收，被接受的改进成为下一轮基线。",
+        "principles": [
+          {
+            "title": "生产栈钉扎",
+            "detail": "每个任务钉扎源码、资源、依赖与评测协议。Agent 优化的是服务栈，模型权重与 GPU 资源保持固定。"
+          },
+          {
+            "title": "独立 Judge 容器",
+            "detail": "提交在新的评估容器中对照固定初始基线测试。优化容器与 Judge 容器分离，避免 Agent 改评测环境。"
+          },
+          {
+            "title": "流式与非流式都要提升",
+            "detail": "评分综合两种模式的吞吐比，并检查质量、延迟、流式连续性与完整性。只加快一种模式不够。"
+          },
+          {
+            "title": "接受即新基线",
+            "detail": "通过验收的改进成为下一轮起点，形成一阶 RSI 闭环。排行榜只统计 24 小时窗口内的最佳有效分数。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "八个语音任务",
+          "tag": "评测范式",
+          "detail": "覆盖 CosyVoice3、MOSS-TTS、Fish-S2-Pro、Qwen3-TTS/ASR、Whisper、MOSS-Transcribe-Diarize 等。任务来自真实生产负载。"
+        },
+        {
+          "title": "单卡可跑",
+          "tag": "工程落地",
+          "detail": "每个任务只需一张 GPU，降低 RSI 实验门槛。公开排行使用 H100，引用数字时需绑定该协议。"
+        },
+        {
+          "title": "上游 PR 回流",
+          "tag": "工程落地",
+          "detail": "Agent 发现的优化已有多条合入 sglang-omni。本目录跟踪已核验的上游 PR 状态。"
+        },
+        {
+          "title": "轨迹与日志公开",
+          "tag": "验证门控",
+          "detail": "任务、harness、轨迹与执行日志开源，便于复现与审计。排行不是只给一个最终倍数。"
+        },
+        {
+          "title": "24 小时协议",
+          "tag": "评测范式",
+          "detail": "主榜看无指导单 Agent 在 24 小时内的最佳验证加速。超时或未过门禁的提交不计分。"
+        }
+      ],
+      "differentiator": "同层 InferenceBench 考从零部署文本推理服务，HLS 考超长周期从零写引擎，FlashInfer-Bench/SOL-ExecBench 考 Kernel，AgentKernelArena 考 AMD Kernel 工作流。OpenRSI AI Infra Bench 的差异是真实语音服务栈上的单卡 RSI 闭环，并且优化能回流上游。若要衡量 Agent 改进 TTS/ASR serving 的能力，选它。",
       "metrics": {
         "host": "github.com",
         "stars": 43,
@@ -1833,38 +4196,141 @@
         }
       ],
       "architecture": {
+        "summary": "Agent 在开发种子与两小时预算内写出服务启动器，最终在评估种子与新容器中按四场景测速，质量门与裁判通过后得到场景得分。",
         "nodes": [
           {
             "id": "n1",
-            "label": "固定预算",
+            "label": "预算与种子",
             "sublabel": "单卡两小时",
-            "role": "input"
+            "role": "input",
+            "stage": "main",
+            "detail": "固定 GPU、时限、模型与开发/评估种子对。Agent 只能在开发种子上探索。"
           },
           {
             "id": "n2",
-            "label": "部署服务",
-            "sublabel": "开放动作空间",
-            "role": "optimizer"
+            "label": "场景编排",
+            "sublabel": "四类瓶颈",
+            "role": "planner",
+            "stage": "main",
+            "detail": "按输入重、输出重、高负载或综合场景准备压测。最终评估使用未见过的评估种子。"
           },
           {
             "id": "n3",
-            "label": "质量裁判",
-            "sublabel": "未见评估种子",
-            "role": "verifier"
+            "label": "部署与优化",
+            "sublabel": "启动器与服务",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "Agent 编写启动器并优化服务配置或实现。输出是可在新容器中运行的提交。"
           },
           {
             "id": "n4",
+            "label": "质量与裁判",
+            "sublabel": "参考对照",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "对照 PyTorch 参考检查答案质量，并由裁判审查是否使用了不允许的捷径。失败则该场景不得分。"
+          },
+          {
+            "id": "s1",
+            "label": "参考与基线库",
+            "sublabel": "质量参考与 HPO",
+            "role": "memory",
+            "stage": "support",
+            "detail": "预先计算质量参考，并可跑匹配预算的超参搜索基线。换模型必须重算参考。"
+          },
+          {
+            "id": "s2",
             "label": "场景得分",
-            "sublabel": "四类瓶颈",
-            "role": "output"
+            "sublabel": "端到端速度",
+            "role": "output",
+            "stage": "support",
+            "detail": "在通过质量与完整性检查后记录服务速度。开发集上的调参不能直接当作最终分。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "预算与场景"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "开发任务"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "提交启动器"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "通过后计分"
+          },
+          {
+            "from": "s1",
+            "to": "n4",
+            "label": "质量参考"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "开发种子反馈再提交"
+          "from": "n4",
+          "to": "n3",
+          "label": "开发种子反馈再提交",
+          "detail": "开发阶段可根据质量与速度反馈继续改启动器；最终评估种子上的结果才计入得分。"
         }
       },
+      "coreIdea": {
+        "problem": "很多 Agent 基准可以靠背诵现成配方和调几个超参拿到分数，看不出是否真的会做推理系统工程。若开发集与评估集相同，Agent 还可能记住调参轨迹，而不是学会部署与优化。",
+        "insight": "InferenceBench 要求 Agent 在单卡与固定时限内写出服务启动器，再在新容器中按四种场景测量速度，并对照 PyTorch 参考检查质量。开发种子与评估种子分离，另有同等预算的超参搜索基线用于对照。",
+        "principles": [
+          {
+            "title": "开放动作空间",
+            "detail": "Agent 要自己写出 OpenAI 兼容服务的启动方式，而不是只填几个已知开关。最终评估在新容器中运行该启动器。"
+          },
+          {
+            "title": "四场景压测",
+            "detail": "输入重、输出重、高负载与综合场景分别施压。分数反映端到端服务能力，而不是单一微基准。"
+          },
+          {
+            "title": "质量与完整性双门",
+            "detail": "必须通过对照 PyTorch 参考的质量门，以及裁判对启动器与日志的审查。固定输出长度时还要核对 completion token 计数。"
+          },
+          {
+            "title": "种子分离",
+            "detail": "Agent 在开发种子上调参，最终分用评估种子。这用来检查是否只记住了调参轨迹。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "两小时预算",
+          "tag": "评测范式",
+          "detail": "默认每个场景给 Agent 两小时墙钟，随后做最终评估。适合比较不同编码 Agent 在相同预算下的服务优化能力。"
+        },
+        {
+          "title": "H100/A100 镜像",
+          "tag": "硬件适配",
+          "detail": "默认 NVIDIA H100 80 GB，也提供 A100 镜像。后端容器覆盖 vLLM、SGLang、TGI 与 PyTorch 参考。"
+        },
+        {
+          "title": "匹配预算 HPO 基线",
+          "tag": "验证门控",
+          "detail": "同等时间预算下可对 vLLM/SGLang 做随机或贝叶斯超参搜索。用来判断 Agent 是否真的超过系统调参。"
+        },
+        {
+          "title": "容器化评测",
+          "tag": "工程落地",
+          "detail": "需要 Apptainer，提交脚本默认走 HTCondor，也可用 Harbor/Modal。Agent 容器与评测容器分离。"
+        },
+        {
+          "title": "论文结论可复核",
+          "tag": "评测范式",
+          "detail": "公开论文讨论 Agent 能超过默认配置、但仍需在搜索效率上追赶系统调参。引用时应回到论文与仓库协议。"
+        }
+      ],
+      "differentiator": "同层 OpenRSI 考语音服务栈 RSI，HLS 给更长预算从零写引擎，Kernel 榜考算子。InferenceBench 的差异是固定短预算下从零部署并优化 OpenAI 兼容文本服务，并用匹配预算的 HPO 做对照。若要衡量 Agent 的推理服务工程能力，选它。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -1910,38 +4376,141 @@
         }
       ],
       "architecture": {
+        "summary": "任务合同进入隔离工作区后，Agent 提交实现，独立评估器做正确性与冷缓存计时，再按 roofline 进度给出奖励；端到端任务另走只读验证。",
         "nodes": [
           {
             "id": "n1",
             "label": "任务合同",
-            "sublabel": "生产负载",
-            "role": "input"
+            "sublabel": "接口、参考与负载",
+            "role": "input",
+            "stage": "main",
+            "detail": "提供算子或端到端任务的接口、高精度参考、性能基线与生产形状负载。运行配置选择 Agent、语言、GPU 与预算。"
           },
           {
             "id": "n2",
-            "label": "Agent 实现",
-            "sublabel": "隔离工作区",
-            "role": "optimizer"
+            "label": "运行编排",
+            "sublabel": "Agent 与预算",
+            "role": "planner",
+            "stage": "main",
+            "detail": "按配置启动指定 Agent，并固定任务集与评估政策。比较实验时只允许改被测设置。"
           },
           {
             "id": "n3",
-            "label": "独立评测",
-            "sublabel": "未见配置",
-            "role": "verifier"
+            "label": "隔离实现",
+            "sublabel": "工作区改核",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "Agent 在任务工作区实现或优化 Kernel，或改端到端计算。输出是交付实现，而不是自报分数。"
           },
           {
             "id": "n4",
-            "label": "奖励记录",
+            "label": "独立评估器",
+            "sublabel": "正确性与计时",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "编译、对照参考检查，并在冷缓存条件下测量。正确性失败记零分，端到端任务另做只读范围检查。"
+          },
+          {
+            "id": "s1",
+            "label": "Roofline 与基线",
+            "sublabel": "评分参照",
+            "role": "memory",
+            "stage": "support",
+            "detail": "保存每任务基线与 roofline 估计，供奖励计算。Agent 看不到具体 roofline 时间，减少对着尺子刷分。"
+          },
+          {
+            "id": "s2",
+            "label": "奖励与报告",
             "sublabel": "可比较分数",
-            "role": "output"
+            "role": "output",
+            "stage": "support",
+            "detail": "写出每任务结果、成本记录与跑次汇总。正确性、接受与奖励保持为分开的字段。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "任务与配置"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "工作区任务"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "交付实现"
+          },
+          {
+            "from": "s1",
+            "to": "n4",
+            "label": "基线与尺子"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "分数与证据"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "正确性失败记零分"
+          "from": "n4",
+          "to": "n3",
+          "label": "正确性失败记零分",
+          "detail": "编译或正确性失败时该任务不得性能分，Agent 若仍有预算可根据评估证据继续改实现。"
         }
       },
+      "coreIdea": {
+        "problem": "只测单次 LLM 调用的 Kernel 基准，既看不到完整 Agent 工作流，也看不出优化能否推广到没见过的形状。若正确性参考、性能基线与奖励混在一起，还很难把“能跑”“被接受”和“得分”分开。",
+        "insight": "AgentKernelArena 在 AMD GPU 上提供从单算子到端到端模型的任务、隔离执行与独立奖励。评估器独立编译、检查并基准测试交付实现；Kernel 任务用冷缓存计时，并按相对 roofline 的进度给分。",
+        "principles": [
+          {
+            "title": "任务合同与语言解耦",
+            "detail": "任务声明接口、参考、基线与负载，本身不绑定实现语言。同一任务可在 Triton、HIP、FlyDSL 等目标语言下运行，并对照同一基线评分。"
+          },
+          {
+            "title": "独立评估器裁决",
+            "detail": "Agent 的完成声明不算验收。评估器负责编译、正确性与计时；端到端任务另有只读验证器检查范围、计算与测量证据。"
+          },
+          {
+            "title": "冷缓存与正确性零分",
+            "detail": "Kernel 性能用例在清缓存后计时，并扣除图启动固定开销。任一正确性用例失败则该任务速度分为零。"
+          },
+          {
+            "title": "Roofline 进度奖励",
+            "detail": "对可获性能分的候选，奖励衡量从基线走向 roofline 估计的进度，使不同剩余空间的任务落在同一尺度。Agent 知道计分方式，但看不到 roofline 时间。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "AMD 多语言任务",
+          "tag": "硬件适配",
+          "detail": "面向 ROCm/HIP、Triton、Gluon、FlyDSL 与汇编。快速验证配置覆盖 MI355X 等已声明平台，其他架构需对照兼容矩阵。"
+        },
+        {
+          "title": "端到端服务任务",
+          "tag": "评测范式",
+          "detail": "端到端任务允许改 Kernel 与融合，但权重、精度、并行与 serving 开关保持固定。增益必须来自合法的计算实现变化。"
+        },
+        {
+          "title": "RL 奖励接口",
+          "tag": "架构设计",
+          "detail": "Arena 提供任务结果与奖励，训练与策略更新由外部系统负责。适合收集轨迹或比较 Agent 配置。"
+        },
+        {
+          "title": "匹配对照实验",
+          "tag": "验证门控",
+          "detail": "比较 Agent 时应只改模型、提示或工具，保持任务、硬件、奖励与预算不变。随机 Agent 需要重复匹配跑次。"
+        },
+        {
+          "title": "任务审计",
+          "tag": "验证门控",
+          "detail": "qa_auditor 对任务做确定性检查与已知错误对照。任务本身不合格时，优化结果不能被当成有效分数。"
+        }
+      ],
+      "differentiator": "同层 SOL-ExecBench 与 FlashInfer-Bench 主要服务 NVIDIA Kernel，InferenceBench/HLS 考服务系统，OpenRSI 考语音栈。AgentKernelArena 的差异是 AMD 上的完整 Agent 工作流评测，并把正确性、接受与奖励分开。若硬件是 AMD、目标是比较 Kernel Agent 或收集 RL 奖励，选它。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -1989,38 +4558,146 @@
         }
       ],
       "architecture": {
+        "summary": "Trace 负载与提交 Kernel 进入标准化 runner，正确性门禁与锁频计时给出分数，通过的实现可注入生产引擎，结果回流给生成系统。",
         "nodes": [
           {
             "id": "n1",
             "label": "Trace 轨迹",
-            "sublabel": "真实负载",
-            "role": "input"
+            "sublabel": "真实服务负载",
+            "role": "input",
+            "stage": "main",
+            "detail": "提供来自真实部署的 Kernel 定义与工作负载。评测形状因此更接近线上，而不是单一教学尺寸。"
           },
           {
             "id": "n2",
-            "label": "提交 Kernel",
-            "sublabel": "多语言实现",
-            "role": "optimizer"
+            "label": "评测编排",
+            "sublabel": "数据集与 runner",
+            "role": "planner",
+            "stage": "main",
+            "detail": "按数据集或本地路径组织评测，选择要跑的 Kernel 与负载。输出是标准化的评测任务。"
           },
           {
             "id": "n3",
-            "label": "锁频门禁",
-            "sublabel": "正确性一票否决",
-            "role": "verifier"
+            "label": "提交实现",
+            "sublabel": "多语言 Kernel",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "接收来自 Agent 或工程师的 Kernel 实现。基准本身不生成 Kernel，只负责公平测量。"
           },
           {
             "id": "n4",
-            "label": "注入生产",
+            "label": "正确性与计时",
+            "sublabel": "一票否决",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "先做正确性检查，失败即淘汰；通过后再做可复现计时。速度不能补偿错误输出。"
+          },
+          {
+            "id": "s1",
+            "label": "Trace 数据集",
+            "sublabel": "Hugging Face 语料",
+            "role": "memory",
+            "stage": "support",
+            "detail": "保存官方 Trace 与 schema。评测可复现的前提是大家跑同一份负载定义。"
+          },
+          {
+            "id": "s2",
+            "label": "生产注入",
             "sublabel": "apply 接口",
-            "role": "output"
+            "role": "output",
+            "stage": "support",
+            "detail": "把通过评测的 Kernel 注入 SGLang、vLLM 等引擎。部署发生在评测通过之后。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "负载定义"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "评测任务"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "Kernel 提交"
+          },
+          {
+            "from": "s1",
+            "to": "n1",
+            "label": "数据集"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "通过后注入"
+          },
+          {
+            "from": "s2",
+            "to": "n1",
+            "label": "线上轨迹回流"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "正确性失败即淘汰"
+          "from": "n4",
+          "to": "n3",
+          "label": "正确性失败即淘汰",
+          "detail": "正确性未过的实现直接淘汰，生成方根据评测证据改 Kernel 后再提交。"
         }
       },
+      "coreIdea": {
+        "problem": "Kernel 生成如果停在离线分数，很难进入真实服务；若计时包含分配开销或 GPU 频率漂移，不同提交也无法公平比较。缺少生产注入路径时，榜单胜利不会变成引擎收益。",
+        "insight": "FlashInfer-Bench 用真实服务轨迹数据集 FlashInfer-Trace 做标准化评测，采用锁频与低开销计时，并以正确性作为一票否决门禁。通过的 Kernel 可通过 apply() 注入生产引擎，形成生成—评测—部署闭环。",
+        "principles": [
+          {
+            "title": "真实轨迹负载",
+            "detail": "评测使用来自真实部署的 Trace 数据集，而不是随意人造形状。这减少只对教学尺寸过拟合的空间。"
+          },
+          {
+            "title": "正确性一票否决",
+            "detail": "未通过正确性的实现不能靠速度得分。速度比较只在正确实现之间进行。"
+          },
+          {
+            "title": "可复现计时",
+            "detail": "公开材料强调锁频裸机测速与降低分配开销的计时方式。目标是让不同提交在同一尺子下比较。"
+          },
+          {
+            "title": "评测后注入生产",
+            "detail": "通过的 Kernel 可以经 apply() 进入 SGLang、vLLM 等引擎。基准因此不只是排行榜，也是部署前的最后一关。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "MLSys 2026 评测平台",
+          "tag": "评测范式",
+          "detail": "作为官方 AI 算子生成大赛的评测平台，被 KDA、ForgeKernel、AKO4X 等用作裁判。引用名次需对齐具体竞赛页面。"
+        },
+        {
+          "title": "Trace 数据集",
+          "tag": "架构设计",
+          "detail": "官方数据集托管在 Hugging Face，按 Trace schema 描述 Kernel 与负载。大张量可按需拉取。"
+        },
+        {
+          "title": "多引擎协作",
+          "tag": "工程落地",
+          "detail": "协作方包括 NVIDIA、SGLang、vLLM、TensorRT-LLM 等。覆盖 Fused MoE、Sparse Attention、GDN 等推理热点。"
+        },
+        {
+          "title": "Python 包即用",
+          "tag": "工程落地",
+          "detail": "可通过 pip 安装并在本地跑数据集。适合作为 Kernel Agent 的标准裁判，而不是完整服务引擎。"
+        },
+        {
+          "title": "生产闭环",
+          "tag": "工程落地",
+          "detail": "从生成、标准化评测到注入生产被设计成同一循环。这让 RSI 系统的 Kernel 改进有机会变成线上收益。"
+        }
+      ],
+      "differentiator": "同层 SOL-ExecBench 用硬件 Speed of Light 打分，AgentKernelArena 面向 AMD，InferenceBench/HLS 考服务系统。FlashInfer-Bench 的差异是真实推理轨迹、正确性否决和 apply() 生产注入。若要给推理 Kernel 做标准化评测并接到 SGLang/vLLM，选它。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -2060,38 +4737,141 @@
       "integration": "Apache-2.0。需要 Slurm+Apptainer 或带 NVIDIA GPU 的 Docker 主机。正式七项任务要求 H200；示例任务可在更多 GPU 上跑。适合评估从零合成引擎的 Agent。",
       "limitations": "擅长超长周期、从零构建推理引擎的极限评测。它成本高、周期长，不适合日常 Kernel 回归；领先模型也并非每次都能交出正确服务器，结果需结合通过率一起看。",
       "architecture": {
+        "summary": "任务沙箱提供模型、硬件与负载后，Agent 从零构建专用引擎，最终在新容器中对照参考与基线评分；正确性失败记零分。",
         "nodes": [
           {
             "id": "n1",
             "label": "任务沙箱",
-            "sublabel": "多卡长预算",
-            "role": "input"
+            "sublabel": "模型、硬件与负载",
+            "role": "input",
+            "stage": "main",
+            "detail": "提供实时 GPU 环境、模型权重与生产工作负载。正式任务绑定 H200 与长预算。"
           },
           {
             "id": "n2",
-            "label": "从零构建",
-            "sublabel": "专用引擎",
-            "role": "optimizer"
+            "label": "构建编排",
+            "sublabel": "臂与预算",
+            "role": "planner",
+            "stage": "main",
+            "detail": "按配置选择 Agent 与模型，并跟踪构建、打包、服务、验证与评分阶段。中断后可恢复跟踪。"
           },
           {
             "id": "n3",
-            "label": "新容器验收",
-            "sublabel": "对照参考",
-            "role": "verifier"
+            "label": "从零构建",
+            "sublabel": "专用服务引擎",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "Agent 在沙箱中编写并提交服务系统。输出是最终 commit，而不是对现有引擎的局部补丁。"
           },
           {
             "id": "n4",
-            "label": "基线对比",
-            "sublabel": "通过才计分",
-            "role": "output"
+            "label": "新容器验收",
+            "sublabel": "参考与基线",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "把最终提交部署到新容器，跑定时负载，对照可信参考检查输出，再与基线比速度。"
+          },
+          {
+            "id": "s1",
+            "label": "参考库",
+            "sublabel": "可信对照",
+            "role": "memory",
+            "stage": "support",
+            "detail": "部分任务需要预先组装参考实现与数据。评分依赖这些可信对照，而不是 Agent 自己的测试。"
+          },
+          {
+            "id": "s2",
+            "label": "分数与轨迹",
+            "sublabel": "通过才计加速",
+            "role": "output",
+            "stage": "support",
+            "detail": "记录是否通过验证以及相对基线的速度。失败服务器记零分，轨迹可供事后审查。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "任务合同"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "构建预算"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "最终提交"
+          },
+          {
+            "from": "s1",
+            "to": "n4",
+            "label": "参考对照"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "评分记录"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "正确性失败记零分"
+          "from": "n4",
+          "to": "n3",
+          "label": "正确性失败记零分",
+          "detail": "最终验收若未通过参考检查，服务器记零分；在预算内 Agent 仍可根据沙箱内测试继续改系统，但最终分只看新容器结果。"
         }
       },
+      "coreIdea": {
+        "problem": "局部 Kernel 优化已经不够衡量 Agent 能否独立做出可用推理系统。短任务也看不出超长周期里的工程坚持与正确性风险：能跑起来的服务器仍可能在参考对照下失败。",
+        "insight": "HLS 给 Agent 最长数十小时和多卡沙箱，要求针对单一模型、硬件与生产负载从零构建专用服务系统。最终提交部署到新容器，输出对照可信参考，速度对照基线；未通过正确性检查的服务器记零分。",
+        "principles": [
+          {
+            "title": "从零合成而非改开关",
+            "detail": "任务要求构建专用服务系统，而不是只改现有引擎的几个配置。这衡量的是系统合成能力。"
+          },
+          {
+            "title": "长预算多卡沙箱",
+            "detail": "正式任务最多 8 张 H200、最长 36 小时。示例任务预算更短，便于先跑通流程。"
+          },
+          {
+            "title": "新容器最终验收",
+            "detail": "Agent 沙箱与最终评分容器分离。评分时跑定时负载，输出对照可信参考，速度对照基线。"
+          },
+          {
+            "title": "正确性失败即零分",
+            "detail": "未通过检查的服务器不能靠速度得分。排行同时看通过率与加速，避免只宣传少数成功跑次。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "七项正式任务",
+          "tag": "评测范式",
+          "detail": "正式任务覆盖多种生产负载，并要求 H200。文档列出每项要构建的系统、模型与工作负载。"
+        },
+        {
+          "title": "公开轨迹",
+          "tag": "验证门控",
+          "detail": "站点提供排行与大量 Agent 轨迹。可以审查领先系统是如何被构建和验收的。"
+        },
+        {
+          "title": "Slurm 或 Docker",
+          "tag": "工程落地",
+          "detail": "可在 Slurm+Apptainer 集群或带 NVIDIA GPU 的 Docker 主机上运行。示例任务可在更多 GPU 上尝试。"
+        },
+        {
+          "title": "参考库组装",
+          "tag": "验证门控",
+          "detail": "部分任务需要先组装 Agent 可读的参考库。参考与任务协议把“能服务”和“真的更快”分开。"
+        },
+        {
+          "title": "通过率与加速并读",
+          "tag": "评测范式",
+          "detail": "公开介绍给出领先模型的通过率与部分任务加速。领先模型也并非每次都能交出正确服务器。"
+        }
+      ],
+      "differentiator": "同层 InferenceBench 给两小时从零部署文本服务，OpenRSI 考语音栈迭代，Kernel 榜考算子。HLS 的差异是超长周期、多卡、从零写专用推理引擎。若要衡量 Agent 的系统合成上限，选它；日常 Kernel 回归不必上这套成本。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
@@ -2135,38 +4915,141 @@
         }
       ],
       "architecture": {
+        "summary": "算子任务与多 DSL 提交进入隔离评估，正确性与反作弊门禁通过后锁频计时，再按距 Speed of Light 的差距给出榜单分数。",
         "nodes": [
           {
             "id": "n1",
             "label": "算子任务",
-            "sublabel": "模型子图",
-            "role": "input"
+            "sublabel": "定义与负载",
+            "role": "input",
+            "stage": "main",
+            "detail": "每个问题提供函数签名、形状、参考实现与带容差的负载。提交必须满足同一合同。"
           },
           {
             "id": "n2",
-            "label": "提交实现",
-            "sublabel": "多 DSL",
-            "role": "optimizer"
+            "label": "评估编排",
+            "sublabel": "容器与超时",
+            "role": "planner",
+            "stage": "main",
+            "detail": "在 Docker 中组织编译、正确性检查与计时，并应用 warmup、迭代次数与锁频等配置。"
           },
           {
             "id": "n3",
-            "label": "SOL 门禁",
-            "sublabel": "反作弊计时",
-            "role": "verifier"
+            "label": "提交实现",
+            "sublabel": "多 DSL Kernel",
+            "role": "optimizer",
+            "stage": "main",
+            "detail": "接收 PyTorch、Triton、CUDA 等实现。基准不生成 Kernel，只评估交付物。"
           },
           {
             "id": "n4",
+            "label": "SOL 门禁",
+            "sublabel": "正确性与反作弊",
+            "role": "verifier",
+            "stage": "main",
+            "detail": "对照参考检查数值，拒绝异常输出与常见作弊，再在锁频条件下计时。错误实现得 0 分。"
+          },
+          {
+            "id": "s1",
+            "label": "Roofline 尺子",
+            "sublabel": "SOLAR 上限",
+            "role": "memory",
+            "stage": "support",
+            "detail": "用分析得到的硬件上限作为 1.0 分参照，基线对应 0.5。尺子不随软件基线变快而漂移。"
+          },
+          {
+            "id": "s2",
             "label": "榜单分数",
-            "sublabel": "距物理上限",
-            "role": "output"
+            "sublabel": "SOL-Score",
+            "role": "output",
+            "stage": "support",
+            "detail": "输出可比较的分数与轨迹。接近的分数需要考虑文档所述的跑间波动。"
+          }
+        ],
+        "edges": [
+          {
+            "from": "n1",
+            "to": "n2",
+            "label": "问题合同"
+          },
+          {
+            "from": "n2",
+            "to": "n3",
+            "label": "评估任务"
+          },
+          {
+            "from": "n3",
+            "to": "n4",
+            "label": "提交评估"
+          },
+          {
+            "from": "s1",
+            "to": "n4",
+            "label": "上限参照"
+          },
+          {
+            "from": "n4",
+            "to": "s2",
+            "label": "计分上榜"
           }
         ],
         "feedbackLoop": {
-          "from": "n3",
-          "to": "n2",
-          "label": "错误或作弊记零分"
+          "from": "n4",
+          "to": "n3",
+          "label": "错误或作弊记零分",
+          "detail": "正确性失败、异常输出或作弊检测命中时记零分，提交方需改实现后重新评估。"
         }
       },
+      "coreIdea": {
+        "problem": "只报告相对软件基线的加速，会随着社区把基线越做越快而失去标尺。Kernel Agent 还可能通过改计时、钻数值空子或输出异常值来刷分。",
+        "insight": "SOL-ExecBench 用硬件 Speed of Light 衡量 Kernel 离物理上限还有多远，SOL-Score 把基线映射到 0.5、硬件上限映射到 1.0。提交在隔离环境中对照参考检查正确性，并检测常见 reward hacking。",
+        "principles": [
+          {
+            "title": "物理上限做尺子",
+            "detail": "排名看距 B200 理论 roofline 的差距，而不是相对某个会移动的软件基线。这样不同世代的实现仍可比较。"
+          },
+          {
+            "title": "正确性与反作弊",
+            "detail": "对照参考检查形状、dtype 与数值容差，并拒绝异常的 inf/NaN/全零输出。错误实现得 0 分。"
+          },
+          {
+            "title": "可复现计时",
+            "detail": "官方评估在锁频 B200 上进行，含 warmup 与多次计时。文档提示仍可能有约 5% 的跑间波动。"
+          },
+          {
+            "title": "多 DSL 同一合同",
+            "detail": "支持 PyTorch、Triton、CUTLASS、CuTe DSL、CUDA C++ 等。不同语言的提交走同一正确性与计时合同。"
+          }
+        ]
+      },
+      "features": [
+        {
+          "title": "235 个真实算子",
+          "tag": "评测范式",
+          "detail": "问题从 124 个模型抽出，覆盖多层类别、量化与 FlashInfer-Bench 子集。任务来自真实模型子图。"
+        },
+        {
+          "title": "公开榜单",
+          "tag": "评测范式",
+          "detail": "按 SOL-Score 排名，已被 ForgeKernel、EvoKernel 等作为核心裁判。引用名次需对照当时榜单。"
+        },
+        {
+          "title": "Docker 隔离评估",
+          "tag": "验证门控",
+          "detail": "评估在容器与子进程中编译运行，并设编译与评估超时。参考实现计时默认关闭，因为可能远慢于候选。"
+        },
+        {
+          "title": "数据集批跑",
+          "tag": "工程落地",
+          "detail": "可对整个数据集或单个问题批量评估，并跳过已通过项。适合作为 Kernel Agent 的回归裁判。"
+        },
+        {
+          "title": "硬件绑定",
+          "tag": "硬件适配",
+          "detail": "官方尺子绑定 NVIDIA B200 等目标硬件与指定精度。不能直接当作 AMD 或昇腾榜。"
+        }
+      ],
+      "differentiator": "同层 FlashInfer-Bench 强调真实轨迹与生产注入，AgentKernelArena 面向 AMD，服务类基准考引擎。SOL-ExecBench 的差异是用硬件物理上限给 Kernel 打分，并内置反作弊。若要判断实现离 B200 上限还有多远，选它。",
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",

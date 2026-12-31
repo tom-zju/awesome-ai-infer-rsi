@@ -11,25 +11,54 @@ export interface UpstreamPr {
   title?: string | null;
 }
 
-export type ArchRole = "input" | "optimizer" | "verifier" | "output";
+export type ArchRole = "input" | "planner" | "optimizer" | "memory" | "verifier" | "output";
+export type ArchStage = "main" | "support";
 
 export interface ArchNode {
   id: string;
   label: string;
   sublabel: string;
   role: ArchRole;
+  stage: ArchStage;
+  detail: string;
+}
+
+export interface ArchEdge {
+  from: string;
+  to: string;
+  label: string;
 }
 
 export interface ArchLoop {
   from: string;
   to: string;
   label: string;
+  detail?: string;
 }
 
 export interface ProjectArchitecture {
+  summary: string;
   nodes: ArchNode[];
+  edges: ArchEdge[];
   feedbackLoop: ArchLoop;
   outerLoop?: ArchLoop;
+}
+
+export interface CoreIdeaPrinciple {
+  title: string;
+  detail: string;
+}
+
+export interface CoreIdea {
+  problem: string;
+  insight: string;
+  principles: CoreIdeaPrinciple[];
+}
+
+export interface ProjectFeature {
+  title: string;
+  tag: string;
+  detail: string;
 }
 
 export interface ProjectReference {
@@ -70,6 +99,9 @@ export interface Project {
   iterationSpeed: string;
   integration: string;
   limitations: string;
+  coreIdea: CoreIdea;
+  features: ProjectFeature[];
+  differentiator: string;
   references?: ProjectReference[];
   architecture: ProjectArchitecture;
   upstreamPrs?: UpstreamPr[];
@@ -119,3 +151,12 @@ export interface Filters {
 }
 
 export type ThemeMode = "light" | "dark";
+
+export const ROLE_LABELS: Record<ArchRole, string> = {
+  input: "输入/负载",
+  planner: "规划/编排",
+  optimizer: "优化/搜索",
+  memory: "记忆/知识库",
+  verifier: "评测/验收",
+  output: "输出/上游PR",
+};

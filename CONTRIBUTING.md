@@ -42,13 +42,27 @@
   references:          # 可选，只收录可公开核验的论文/博客/榜单
     - label: 论文
       url: https://arxiv.org/abs/xxxx.xxxxx
-  architecture:        # 闭环架构小图，固定 4 个节点
-    nodes:
-      - { id: n1, label: 负载剖析, sublabel: 瓶颈定位, role: input }
-      - { id: n2, label: 搜索优化, sublabel: 框架或 Kernel, role: optimizer }
-      - { id: n3, label: 验收门禁, sublabel: 精度与性能, role: verifier }
-      - { id: n4, label: 结果交付, sublabel: 知识或上游, role: output }
-    feedbackLoop: { from: n3, to: n2, label: 失败回滚 · 通过沉淀并驱动下一轮 }
+  coreIdea:
+    problem: 两三句说明该项目要解决的推理/RSI 瓶颈。
+    insight: 两三句说明核心技术主张。
+    principles:
+      - { title: 机制一, detail: 两三句具体机制。 }
+      - { title: 机制二, detail: 两三句具体机制。 }
+      - { title: 机制三, detail: 两三句具体机制。 }
+  features:
+    - { title: 亮点, tag: 架构设计, detail: 两句说明如何工作以及为何重要。 }
+  differentiator: 两三句说明与同层项目的差异及选型建议。
+  architecture:
+    summary: 一两句概括端到端架构与闭环数据流。
+    nodes:            # 5–6 个模块：4 个 main + 1–2 个 support
+      - { id: n1, label: 负载剖析, sublabel: 瓶颈定位, role: input, stage: main, detail: 模块职责。 }
+      - { id: n2, label: 任务规划, sublabel: 预算与合同, role: planner, stage: main, detail: 模块职责。 }
+      - { id: n3, label: 搜索优化, sublabel: 框架或 Kernel, role: optimizer, stage: main, detail: 模块职责。 }
+      - { id: n4, label: 验收门禁, sublabel: 精度与性能, role: verifier, stage: main, detail: 模块职责。 }
+      - { id: s1, label: 经验记忆, sublabel: 跨运行知识, role: memory, stage: support, detail: 模块职责。 }
+    edges:
+      - { from: n1, to: n2, label: Trace 与瓶颈定位 }
+    feedbackLoop: { from: n4, to: n3, label: 失败回滚, detail: 一阶闭环如何回灌。 }
     # outerLoop 仅用于二阶 RSI 项目
   upstreamPrs:        # 可选
     - label: vllm#12345
@@ -62,6 +76,8 @@
    - `hardware`：使用既有标签，如 `NVIDIA`、`AMD`、`华为昇腾`、`Apple`、`国产加速卡`、`跨平台`。
    - `engines`：使用既有标签，如 `vLLM`、`SGLang`、`PyTorch`、`FlashInfer`、`Megatron-LM`、`CANN`。
    - `upstreamPrs`：只收录能打开的 GitHub PR，并填写当时核验到的状态。
+   - `coreIdea` / `features` / `differentiator` / `architecture`：项目技术档案字段。架构图主链路固定 4 个 `stage: main` 模块，另加 1–2 个 `stage: support` 模块；`role` 取 `input | planner | optimizer | memory | verifier | output`。
+   - 成绩、论文与加速比必须能在公开仓库、论文或榜单中复核，禁止编造数字。
 4. 在仓库根目录生成 README 与站点数据：
 
 ```bash
