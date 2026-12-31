@@ -33,6 +33,23 @@
   repoUrl: https://github.com/example/example-engine
   repoLabel: example/example-engine
   statusNote: 活跃维护（2026-12 更新）
+  background: 一两句说明项目背景与要解决的核心痛点。
+  rsiDepth: 标明一阶优化 / 二阶元进化 / 在线自适应 / 评测基准，并说明是否有跨运行记忆。
+  verification: 正确性、性能验收与防作弊机制。
+  iterationSpeed: 试验周转与隔离/热更新机制；没有核验数字时不要编造延迟。
+  integration: 接入方式、兼容的 Agent/模型与已知许可证。
+  limitations: 擅长什么、不做什么。
+  references:          # 可选，只收录可公开核验的论文/博客/榜单
+    - label: 论文
+      url: https://arxiv.org/abs/xxxx.xxxxx
+  architecture:        # 闭环架构小图，固定 4 个节点
+    nodes:
+      - { id: n1, label: 负载剖析, sublabel: 瓶颈定位, role: input }
+      - { id: n2, label: 搜索优化, sublabel: 框架或 Kernel, role: optimizer }
+      - { id: n3, label: 验收门禁, sublabel: 精度与性能, role: verifier }
+      - { id: n4, label: 结果交付, sublabel: 知识或上游, role: output }
+    feedbackLoop: { from: n3, to: n2, label: 失败回滚 · 通过沉淀并驱动下一轮 }
+    # outerLoop 仅用于二阶 RSI 项目
   upstreamPrs:        # 可选
     - label: vllm#12345
       url: https://github.com/vllm-project/vllm/pull/12345
