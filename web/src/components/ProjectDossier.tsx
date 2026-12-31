@@ -4,6 +4,7 @@ import { activityLabel, formatPushed, formatStars, prTone, repoHostLabel } from 
 import { layerDisplay } from "../lib/layers";
 import { projectShareUrl } from "../lib/route";
 import { ProjectArchDiagram } from "./ProjectArchDiagram";
+import { ProjectArchShowcase } from "./ProjectArchShowcase";
 
 interface Props {
   project: Project | null;
@@ -96,7 +97,11 @@ export function ProjectDossier({ project, projects, theme, missingId, onOpen, on
       <section className="dossier-section">
         <h2>系统架构与闭环拆解</h2>
         <p className="arch-summary">{project.architecture.summary}</p>
-        <ProjectArchDiagram architecture={project.architecture} theme={theme} />
+        {project.architectureDiagram ? (
+          <ProjectArchShowcase diagram={project.architectureDiagram} />
+        ) : (
+          <ProjectArchDiagram architecture={project.architecture} theme={theme} />
+        )}
       </section>
 
       <section className="dossier-section">

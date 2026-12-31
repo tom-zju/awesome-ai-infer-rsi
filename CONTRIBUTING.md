@@ -52,6 +52,18 @@
   features:
     - { title: 亮点, tag: 架构设计, detail: 两句说明如何工作以及为何重要。 }
   differentiator: 两三句说明与同层项目的差异及选型建议。
+  architectureDiagram:   # 可选。有官方原图或定制架构图时填写；缺省则站点回退到通用闭环图
+    kind: official       # official | custom-svg
+    image: arch/example.png
+    caption: 一句话图注。
+    sourceLabel: 来源说明
+    sourceUrl: https://github.com/example/example-engine
+    walkthrough:
+      overview: 如何读这张图。
+      loops:
+        - { name: Loop 1, order: 1阶内环, tone: blue, path: A → B → C, detail: 闭环解读。 }
+      zones:
+        - { title: 泳道 1, badge: 模块, detail: 子系统解读。 }
   architecture:
     summary: 一两句概括端到端架构与闭环数据流。
     nodes:            # 5–6 个模块：4 个 main + 1–2 个 support
