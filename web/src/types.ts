@@ -44,6 +44,38 @@ export interface ProjectArchitecture {
   outerLoop?: ArchLoop;
 }
 
+export type ArchitectureDiagramKind = "official" | "custom-svg";
+export type ArchitectureLoopTone = "blue" | "orange" | "purple" | "green";
+
+export interface ArchitectureWalkthroughLoop {
+  name: string;
+  order: string;
+  tone: ArchitectureLoopTone;
+  path: string;
+  detail: string;
+}
+
+export interface ArchitectureWalkthroughZone {
+  title: string;
+  badge: string;
+  detail: string;
+}
+
+export interface ArchitectureWalkthrough {
+  overview: string;
+  loops: ArchitectureWalkthroughLoop[];
+  zones: ArchitectureWalkthroughZone[];
+}
+
+export interface ArchitectureDiagram {
+  kind: ArchitectureDiagramKind;
+  image: string;
+  caption: string;
+  sourceLabel: string;
+  sourceUrl: string;
+  walkthrough: ArchitectureWalkthrough;
+}
+
 export interface CoreIdeaPrinciple {
   title: string;
   detail: string;
@@ -104,6 +136,7 @@ export interface Project {
   differentiator: string;
   references?: ProjectReference[];
   architecture: ProjectArchitecture;
+  architectureDiagram?: ArchitectureDiagram;
   upstreamPrs?: UpstreamPr[];
   metrics: ProjectMetrics;
 }
