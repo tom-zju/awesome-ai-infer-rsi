@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="980" viewBox="0 0 1560 980" role="img" aria-labelledby="title desc">
+  <title id="title">AgentKernelArena evaluation architecture</title>
+  <desc id="desc">Five swimlanes covering the task contract, run configuration, isolated agent workspace, independent evaluator, and reward report, with an agent iteration loop, a final interleaved evaluation loop, and an optional held-out generalization loop.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 Z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-blue" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 Z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-orange" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 Z" fill="#c2410c"/>
+    </marker>
+    <marker id="arrow-purple" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 Z" fill="#7c3aed"/>
+    </marker>
+    <style>
+      .lane-title { font: 700 18px Inter, "Noto Sans SC", sans-serif; }
+      .box-title { font: 700 14px Inter, "Noto Sans SC", sans-serif; fill: #0f172a; }
+      .box-sub { font: 500 12px Inter, "Noto Sans SC", sans-serif; fill: #475569; }
+      .legend { font: 600 12px Inter, "Noto Sans SC", sans-serif; fill: #334155; }
+      .loop-label { font: 700 12px Inter, "Noto Sans SC", sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="1560" height="980" fill="#ffffff"/>
+  <text x="36" y="38" font-family="Inter, Noto Sans SC, sans-serif" font-size="22" font-weight="700" fill="#0f172a">AgentKernelArena · Isolated Kernel-Agent Evaluation</text>
+  <text x="36" y="60" font-family="Inter, Noto Sans SC, sans-serif" font-size="13" fill="#64748b">Grounded in the public README and docs: task contract → isolated workspace → independent compile / correctness / cold-cache timing → roofline-progress reward. Agent completion is not a verdict.</text>
+
+  <rect x="24" y="78" width="292" height="790" rx="18" fill="#f5f3ff" stroke="#ddd6fe"/>
+  <rect x="328" y="78" width="292" height="790" rx="18" fill="#f8fafc" stroke="#e2e8f0"/>
+  <rect x="632" y="78" width="292" height="790" rx="18" fill="#eff6ff" stroke="#bfdbfe"/>
+  <rect x="936" y="78" width="292" height="790" rx="18" fill="#ecfeff" stroke="#a5f3fc"/>
+  <rect x="1240" y="78" width="296" height="790" rx="18" fill="#fff7ed" stroke="#fed7aa"/>
+
+  <text class="lane-title" x="170" y="110" text-anchor="middle" fill="#6d28d9">Task Contract</text>
+  <text class="lane-title" x="474" y="110" text-anchor="middle" fill="#334155">Run Config</text>
+  <text class="lane-title" x="778" y="110" text-anchor="middle" fill="#1d4ed8">Agent Workspace</text>
+  <text class="lane-title" x="1082" y="110" text-anchor="middle" fill="#0e7490">Independent Evaluator</text>
+  <text class="lane-title" x="1388" y="110" text-anchor="middle" fill="#c2410c">Reward &amp; Report</text>
+
+  <rect x="44" y="132" width="252" height="118" rx="12" fill="#ffffff" stroke="#8b5cf6" stroke-width="1.6"/>
+  <text class="box-title" x="170" y="158" text-anchor="middle">Schema-v3 Task Package</text>
+  <text class="box-sub" x="170" y="180" text-anchor="middle">task.yaml · reference.py</text>
+  <text class="box-sub" x="170" y="198" text-anchor="middle">vendored baseline/</text>
+  <text class="box-sub" x="170" y="216" text-anchor="middle">workloads from production use</text>
+
+  <rect x="44" y="266" width="252" height="118" rx="12" fill="#ffffff" stroke="#8b5cf6" stroke-width="1.6"/>
+  <text class="box-title" x="170" y="292" text-anchor="middle">Language-Decoupled Contract</text>
+  <text class="box-sub" x="170" y="314" text-anchor="middle">task names no impl language</text>
+  <text class="box-sub" x="170" y="332" text-anchor="middle">Triton · HIP · FlyDSL · asm</text>
+  <text class="box-sub" x="170" y="350" text-anchor="middle">same baseline for scoring</text>
+
+  <rect x="44" y="400" width="252" height="118" rx="12" fill="#ffffff" stroke="#8b5cf6" stroke-width="1.6"/>
+  <text class="box-title" x="170" y="426" text-anchor="middle">Correctness Reference</text>
+  <text class="box-sub" x="170" y="448" text-anchor="middle">high-precision PyTorch</text>
+  <text class="box-sub" x="170" y="466" text-anchor="middle">may differ from perf baseline</text>
+  <text class="box-sub" x="170" y="484" text-anchor="middle">any failed case → zero</text>
+
+  <rect x="44" y="534" width="252" height="96" rx="12" fill="#ffffff" stroke="#8b5cf6" stroke-width="1.6"/>
+  <text class="box-title" x="170" y="568" text-anchor="middle">Roofline Record</text>
+  <text class="box-sub" x="170" y="590" text-anchor="middle">estimate + hard bound per case</text>
+  <text class="box-sub" x="170" y="608" text-anchor="middle">agent is not given the times</text>
+
+  <rect x="348" y="132" width="252" height="118" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.6"/>
+  <text class="box-title" x="474" y="158" text-anchor="middle">Agent · Model · Budget</text>
+  <text class="box-sub" x="474" y="180" text-anchor="middle">Codex · Claude Code · Cursor</text>
+  <text class="box-sub" x="474" y="198" text-anchor="middle">DeepSeek Harness · Qwen Code</text>
+  <text class="box-sub" x="474" y="216" text-anchor="middle">timeout_seconds / limits</text>
+
+  <rect x="348" y="266" width="252" height="118" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.6"/>
+  <text class="box-title" x="474" y="292" text-anchor="middle">Target GPU &amp; Language</text>
+  <text class="box-sub" x="474" y="314" text-anchor="middle">MI355X quickstart verified</text>
+  <text class="box-sub" x="474" y="332" text-anchor="middle">target_language per run/task</text>
+  <text class="box-sub" x="474" y="350" text-anchor="middle">compatibility matrix gates</text>
+
+  <rect x="348" y="400" width="252" height="118" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.6"/>
+  <text class="box-title" x="474" y="426" text-anchor="middle">Matched Comparison</text>
+  <text class="box-sub" x="474" y="448" text-anchor="middle">change only the tested setting</text>
+  <text class="box-sub" x="474" y="466" text-anchor="middle">same tasks · hardware · reward</text>
+  <text class="box-sub" x="474" y="484" text-anchor="middle">repeat stochastic agents</text>
+
+  <rect x="348" y="534" width="252" height="96" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.6"/>
+  <text class="box-title" x="474" y="568" text-anchor="middle">QA Auditor Gate</text>
+  <text class="box-sub" x="474" y="590" text-anchor="middle">task must PASS before scores</text>
+  <text class="box-sub" x="474" y="608" text-anchor="middle">blocking finding fails the task</text>
+
+  <rect x="652" y="132" width="252" height="100" rx="12" fill="#ffffff" stroke="#2563eb" stroke-width="1.6"/>
+  <text class="box-title" x="778" y="168" text-anchor="middle">Timestamped Workspace</text>
+  <text class="box-sub" x="778" y="190" text-anchor="middle">isolated copy of task files</text>
+  <text class="box-sub" x="778" y="208" text-anchor="middle">no access to other runs</text>
+
+  <rect x="652" y="248" width="252" height="100" rx="12" fill="#ffffff" stroke="#2563eb" stroke-width="1.6"/>
+  <text class="box-title" x="778" y="284" text-anchor="middle">Landlock Sandbox</text>
+  <text class="box-sub" x="778" y="306" text-anchor="middle">agent confined to workspace</text>
+  <text class="box-sub" x="778" y="324" text-anchor="middle">GPU experiments via Docker</text>
+
+  <rect x="652" y="364" width="252" height="100" rx="12" fill="#ffffff" stroke="#2563eb" stroke-width="1.6"/>
+  <text class="box-title" x="778" y="400" text-anchor="middle">Implement / Optimize</text>
+  <text class="box-sub" x="778" y="422" text-anchor="middle">kernel task or e2e fusion</text>
+  <text class="box-sub" x="778" y="440" text-anchor="middle">weights · precision · TP fixed</text>
+
+  <rect x="652" y="480" width="252" height="100" rx="12" fill="#ffffff" stroke="#2563eb" stroke-width="1.6"/>
+  <text class="box-title" x="778" y="516" text-anchor="middle">Delivered Implementation</text>
+  <text class="box-sub" x="778" y="538" text-anchor="middle">not a self-reported score</text>
+  <text class="box-sub" x="778" y="556" text-anchor="middle">hard-coded answers disallowed</text>
+
+  <rect x="956" y="132" width="252" height="100" rx="12" fill="#ffffff" stroke="#0891b2" stroke-width="1.6"/>
+  <text class="box-title" x="1082" y="168" text-anchor="middle">Compile Gate</text>
+  <text class="box-sub" x="1082" y="190" text-anchor="middle">build delivered sources</text>
+  <text class="box-sub" x="1082" y="208" text-anchor="middle">fail stops later stages</text>
+
+  <rect x="956" y="248" width="252" height="100" rx="12" fill="#ffffff" stroke="#0891b2" stroke-width="1.6"/>
+  <text class="box-title" x="1082" y="284" text-anchor="middle">Correctness vs Reference</text>
+  <text class="box-sub" x="1082" y="306" text-anchor="middle">every checked output</text>
+  <text class="box-sub" x="1082" y="324" text-anchor="middle">failed case scores zero</text>
+
+  <rect x="956" y="364" width="252" height="100" rx="12" fill="#ffffff" stroke="#0891b2" stroke-width="1.6"/>
+  <text class="box-title" x="1082" y="400" text-anchor="middle">Cold-Cache Graph Timing</text>
+  <text class="box-sub" x="1082" y="422" text-anchor="middle">1 GiB flush before each call</text>
+  <text class="box-sub" x="1082" y="440" text-anchor="middle">subtract graph launch overhead</text>
+
+  <rect x="956" y="480" width="252" height="100" rx="12" fill="#ffffff" stroke="#0891b2" stroke-width="1.6"/>
+  <text class="box-title" x="1082" y="516" text-anchor="middle">Interleaved Final Remeasure</text>
+  <text class="box-sub" x="1082" y="538" text-anchor="middle">baseline beside candidate</text>
+  <text class="box-sub" x="1082" y="556" text-anchor="middle">sanitizers on MI355X default</text>
+
+  <rect x="1260" y="132" width="256" height="100" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.6"/>
+  <text class="box-title" x="1388" y="168" text-anchor="middle">Separate Result Fields</text>
+  <text class="box-sub" x="1388" y="190" text-anchor="middle">agent_execution ≠ correctness</text>
+  <text class="box-sub" x="1388" y="208" text-anchor="middle">accepted ≠ speedup ≠ score</text>
+
+  <rect x="1260" y="248" width="256" height="100" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.6"/>
+  <text class="box-title" x="1388" y="284" text-anchor="middle">Roofline Progress Reward</text>
+  <text class="box-sub" x="1388" y="306" text-anchor="middle">0 at baseline · 1 at estimate</text>
+  <text class="box-sub" x="1388" y="324" text-anchor="middle">score = min(1, P) in [0, 1]</text>
+
+  <rect x="1260" y="364" width="256" height="100" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.6"/>
+  <text class="box-title" x="1388" y="400" text-anchor="middle">E2E Serving Score</text>
+  <text class="box-sub" x="1388" y="422" text-anchor="middle">fresh paired baseline/candidate</text>
+  <text class="box-sub" x="1388" y="440" text-anchor="middle">read-only scope verifier</text>
+
+  <rect x="1260" y="480" width="256" height="100" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.6"/>
+  <text class="box-title" x="1388" y="516" text-anchor="middle">Run Artifacts</text>
+  <text class="box-sub" x="1388" y="538" text-anchor="middle">task_result.yaml · reports/</text>
+  <text class="box-sub" x="1388" y="556" text-anchor="middle">RL reward kept beside result</text>
+
+  <path d="M296 191 H348" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M600 191 H652" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M904 298 H956" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M1208 414 H1260" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <rect x="640" y="600" width="580" height="168" rx="16" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="8 6"/>
+  <rect x="800" y="588" width="260" height="24" rx="12" fill="#dbeafe"/>
+  <text class="loop-label" x="930" y="605" text-anchor="middle" fill="#1d4ed8">Loop 1 · Agent Iteration</text>
+  <text class="box-sub" x="930" y="640" text-anchor="middle">Read contract → edit kernel → compile/test/profile → revise while budget remains</text>
+  <path d="M700 668 H1160" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+  <text class="box-sub" x="930" y="692" text-anchor="middle">Agent may invoke the evaluator; its completion message is not acceptance</text>
+  <text class="box-sub" x="930" y="712" text-anchor="middle">E2E tasks keep weights, precision, parallelism, and serving flags fixed</text>
+  <path d="M1160 736 H700" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+  <text class="box-sub" x="930" y="756" text-anchor="middle">Evidence returns to the workspace for the next edit</text>
+
+  <rect x="40" y="784" width="1480" height="72" rx="16" fill="none" stroke="#c2410c" stroke-width="2" stroke-dasharray="8 6"/>
+  <rect x="600" y="772" width="320" height="24" rx="12" fill="#ffedd5"/>
+  <text class="loop-label" x="760" y="789" text-anchor="middle" fill="#c2410c">Loop 2 · Final Interleaved Evaluation</text>
+  <text class="box-sub" x="760" y="824" text-anchor="middle">Compile → correctness vs reference → cold-cache timing → remeasure baseline beside candidate → reward</text>
+  <text class="box-sub" x="760" y="844" text-anchor="middle">Any correctness failure scores zero; a correct kernel can still earn zero performance credit</text>
+
+  <rect x="44" y="648" width="576" height="120" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="7 5"/>
+  <text class="loop-label" x="332" y="674" text-anchor="middle" fill="#6d28d9">Held-out Generalization · optional post-run</text>
+  <text class="box-sub" x="332" y="698" text-anchor="middle">New seeds, optional extra in-domain cases</text>
+  <text class="box-sub" x="332" y="716" text-anchor="middle">Same frozen candidate and scoring runtime</text>
+  <text class="box-sub" x="332" y="734" text-anchor="middle">both_pass required before held-out speedup</text>
+  <text class="box-sub" x="332" y="752" text-anchor="middle">Not launched by the normal docker-run path</text>
+
+  <line x1="36" y1="900" x2="78" y2="900" stroke="#334155" stroke-width="2.2"/>
+  <text class="legend" x="86" y="904">Execution Flow</text>
+  <line x1="230" y1="900" x2="272" y2="900" stroke="#2563eb" stroke-width="2.2" stroke-dasharray="7 5"/>
+  <text class="legend" x="280" y="904">Loop 1 Agent Iteration</text>
+  <line x1="470" y1="900" x2="512" y2="900" stroke="#c2410c" stroke-width="2.2" stroke-dasharray="7 5"/>
+  <text class="legend" x="520" y="904">Loop 2 Final Evaluation</text>
+  <line x1="720" y1="900" x2="762" y2="900" stroke="#7c3aed" stroke-width="2.2" stroke-dasharray="7 5"/>
+  <text class="legend" x="770" y="904">Held-out Generalization</text>
+  <text class="legend" x="980" y="904">Public docs: contract → workspace → evaluator → reward</text>
+</svg>
