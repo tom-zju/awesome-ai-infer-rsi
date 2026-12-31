@@ -98,9 +98,16 @@ export interface Catalog {
   projects: Project[];
 }
 
-export type LayerFilter = "全部" | "L4" | "L3 现有引擎" | "L3 专用生成" | "L2 算子优化" | "L1 评测验证";
-export type HardwareFilter = "NVIDIA" | "AMD" | "华为昇腾" | "Apple" | "国产加速卡";
-export type EngineFilter = "vLLM" | "SGLang" | "PyTorch" | "FlashInfer";
+export type LayerFilter =
+  | "全部"
+  | "L3 服务系统"
+  | "L2-A 现有引擎"
+  | "L2-B 专用生成"
+  | "L1 算子层"
+  | "跨层独立评测";
+export type HardwareFilter = "NVIDIA" | "AMD" | "华为昇腾" | "Apple" | "国产加速卡" | "跨平台";
+export type EngineFilter = "vLLM" | "SGLang" | "PyTorch" | "FlashInfer" | "CANN" | "Megatron-LM";
+export type SortKey = "layer" | "stars";
 
 export interface Filters {
   layer: LayerFilter;
@@ -108,4 +115,7 @@ export interface Filters {
   engine: EngineFilter | null;
   mergedOnly: boolean;
   query: string;
+  sort: SortKey;
 }
+
+export type ThemeMode = "light" | "dark";
