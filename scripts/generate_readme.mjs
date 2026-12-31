@@ -303,6 +303,19 @@ async function main() {
     console.warn(`expected 27 projects, found ${projects.length}`);
   }
 
+  for (const project of projects) {
+    const arch = project.architecture || {};
+    const nodes = arch.nodes || [];
+    const mainCount = nodes.filter((node) => node.stage === "main").length;
+    const supportCount = nodes.filter((node) => node.stage === "support").length;
+    if (!project.coreIdea || !project.features || !project.differentiator || !arch.summary) {
+      console.warn(`missing dossier fields: ${project.id}`);
+    }
+    if (nodes.length < 5 || nodes.length > 6 || mainCount !== 4 || supportCount < 1 || supportCount > 2) {
+      console.warn(`architecture shape unexpected: ${project.id}`);
+    }
+  }
+
   const previous = await readJsonIfExists(WEB_DATA_PATH);
   const payload = {
     generatedAt: metricsDoc?.generatedAt || previous?.generatedAt || new Date().toISOString(),

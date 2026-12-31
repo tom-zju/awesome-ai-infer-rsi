@@ -52,7 +52,7 @@ export function ProjectDossier({ project, projects, theme, missingId, onOpen, on
 
   return (
     <article className="view dossier-view">
-      <header className="dossier-head">
+      <header className="dossier-head dossier-header-card">
         <p className="kicker">{layer.sidebar}</p>
         <h1>{project.name}</h1>
         <p className="lede">{project.positioning}</p>
@@ -94,36 +94,53 @@ export function ProjectDossier({ project, projects, theme, missingId, onOpen, on
       </header>
 
       <section className="dossier-section">
-        <h2>RSI 闭环架构</h2>
+        <h2>系统架构与闭环拆解</h2>
+        <p className="arch-summary">{project.architecture.summary}</p>
         <ProjectArchDiagram architecture={project.architecture} theme={theme} />
       </section>
 
       <section className="dossier-section">
-        <h2>项目定位与背景</h2>
-        <div className="dossier-grid">
-          <article>
-            <h3>定位</h3>
-            <p>{project.positioning}</p>
+        <h2>核心思想（Core Idea）</h2>
+        <div className="idea-callouts">
+          <article className="callout-card">
+            <h3>核心痛点</h3>
+            <p>{project.coreIdea.problem}</p>
           </article>
-          <article>
-            <h3>背景</h3>
-            <p>{project.background}</p>
+          <article className="callout-card insight">
+            <h3>核心洞见</h3>
+            <p>{project.coreIdea.insight}</p>
           </article>
+        </div>
+        <div className="dossier-grid principle-grid">
+          {project.coreIdea.principles.map((item) => (
+            <article key={item.title}>
+              <h3>{item.title}</h3>
+              <p>{item.detail}</p>
+            </article>
+          ))}
         </div>
       </section>
 
       <section className="dossier-section">
-        <h2>RSI 闭环机制与深度</h2>
-        <div className="dossier-grid">
-          <article>
-            <h3>闭环机制</h3>
-            <p>{project.mechanism}</p>
-          </article>
-          <article>
-            <h3>改进深度</h3>
-            <p>{project.rsiDepth}</p>
-          </article>
+        <h2>关键特点与技术亮点（Key Features）</h2>
+        <div className="feature-grid">
+          {project.features.map((item) => (
+            <article key={item.title} className="feature-card">
+              <div className="feature-head">
+                <h3>{item.title}</h3>
+                <span className="pill">{item.tag}</span>
+              </div>
+              <p>{item.detail}</p>
+            </article>
+          ))}
         </div>
+      </section>
+
+      <section className="dossier-section">
+        <h2>同层选型与差异定位（Differentiator）</h2>
+        <article className="diff-card">
+          <p>{project.differentiator}</p>
+        </article>
       </section>
 
       <section className="dossier-section">
@@ -143,21 +160,21 @@ export function ProjectDossier({ project, projects, theme, missingId, onOpen, on
       </section>
 
       <section className="dossier-section">
-        <h2>验证与防作弊机制 & 迭代效率</h2>
+        <h2>验证与防作弊 / 迭代开销</h2>
         <div className="dossier-grid">
           <article>
             <h3>验证与防作弊</h3>
             <p>{project.verification}</p>
           </article>
           <article>
-            <h3>迭代效率</h3>
+            <h3>迭代开销</h3>
             <p>{project.iterationSpeed}</p>
           </article>
         </div>
       </section>
 
       <section className="dossier-section">
-        <h2>接入方式与工程局限</h2>
+        <h2>工程接入与局限</h2>
         <div className="dossier-grid">
           <article>
             <h3>接入方式</h3>
