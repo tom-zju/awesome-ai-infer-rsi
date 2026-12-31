@@ -19,6 +19,19 @@ export function formatPushed(iso: string | null | undefined): string {
   });
 }
 
+export function formatSyncTime(iso: string | null | undefined): string {
+  if (!iso) return "构建时未附带实时指标";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const utc8 = new Date(date.getTime() + 8 * 3_600_000);
+  const year = utc8.getUTCFullYear();
+  const month = String(utc8.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(utc8.getUTCDate()).padStart(2, "0");
+  const hour = String(utc8.getUTCHours()).padStart(2, "0");
+  const minute = String(utc8.getUTCMinutes()).padStart(2, "0");
+  return `${year}-${month}-${day} ${hour}:${minute} UTC+8`;
+}
+
 export function activityLabel(project: Project): string {
   if (project.metrics.archived) return "已归档";
   if (project.metrics.skipped) return project.statusNote;
@@ -34,6 +47,13 @@ export function hasMergedPr(project: Project): boolean {
   return (project.upstreamPrs || []).some((pr) => pr.status === "MERGED");
 }
 
+export function mergedPrCount(projects: Project[]): number {
+  return projects.reduce(
+    (count, project) => count + (project.upstreamPrs || []).filter((pr) => pr.status === "MERGED").length,
+    0,
+  );
+}
+
 export function prTone(status: string): "merged" | "open" | "closed" {
   const s = status.toUpperCase();
   if (s === "MERGED") return "merged";
@@ -41,10 +61,12 @@ export function prTone(status: string): "merged" | "open" | "closed" {
   return "closed";
 }
 
-export function matchesQuery(project: Project, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  const hay = [
+export function repoHostLabel(project: Project): string {
+  return project.repoUrl.includes("gitcode.com") ? "GitCode ↗" : "GitHub ↗";
+}
+
+function dossierHaystack(project: Project): string {
+  return [
     project.name,
     project.tag,
     project.org,
@@ -57,12 +79,43 @@ export function matchesQuery(project: Project, query: string): boolean {
     project.background,
     project.rsiDepth,
     project.verification,
+    project.iterationSpeed,
+    project.integration,
     project.limitations,
     ...project.hardware,
     ...project.engines,
-    ...(project.upstreamPrs || []).map((pr: UpstreamPr) => pr.label),
+    ...(project.architecture.nodes.flatMap((node) => [node.label, node.sublabel])),
+    project.architecture.feedbackLoop.label,
+    project.architecture.outerLoop?.label ?? "",
+    ...(project.references || []).map((item) => item.label),
+    ...(project.upstreamPrs || []).map((pr: UpstreamPr) => `${pr.label} ${pr.title ?? ""}`),
   ]
     .join(" ")
     .toLowerCase();
-  return hay.includes(q);
+}
+
+export function matchesQuery(project: Project, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return dossierHaystack(project).includes(q);
+}
+
+export function searchScore(project: Project, query: string): number {
+  const q = query.trim().toLowerCase();
+  if (!q) return 0;
+  const name = project.name.toLowerCase();
+  const org = project.org.toLowerCase();
+  if (name === q) return 100;
+  if (name.startsWith(q)) return 90;
+  if (name.includes(q)) return 80;
+  if (org.includes(q) || project.tag.toLowerCase().includes(q)) return 70;
+  if (project.positioning.toLowerCase().includes(q)) return 60;
+  if (project.hardware.some((item) => item.toLowerCase().includes(q))) return 50;
+  if (project.engines.some((item) => item.toLowerCase().includes(q))) return 50;
+  if (matchesQuery(project, query)) return 40;
+  return 0;
+}
+
+export function starsValue(project: Project): number {
+  return typeof project.metrics.stars === "number" ? project.metrics.stars : -1;
 }

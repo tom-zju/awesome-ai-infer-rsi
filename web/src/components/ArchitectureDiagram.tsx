@@ -1,7 +1,5 @@
 import { forwardRef, useMemo } from "react";
-import type { LayerId, Project } from "../types";
-
-export type DiagramTheme = "light" | "dark";
+import type { LayerId, Project, ThemeMode } from "../types";
 
 interface Palette {
   bg: string;
@@ -17,38 +15,44 @@ interface Palette {
   l2: string;
   l1: string;
   rsi: string;
+  loop1: string;
+  loop2: string;
 }
 
-const PALETTES: Record<DiagramTheme, Palette> = {
+const PALETTES: Record<ThemeMode, Palette> = {
   light: {
-    bg: "#f7f1e6",
-    panel: "#fffaf2",
-    node: "#fffdf8",
-    ink: "#1c1915",
-    muted: "#5f584e",
-    line: "#d8cfc0",
-    accent: "#0f5f59",
-    l4: "#0f766e",
-    l3a: "#1d4ed8",
-    l3b: "#6d28d9",
-    l2: "#c2410c",
-    l1: "#be185d",
-    rsi: "#1e293b",
+    bg: "#f3f1ea",
+    panel: "#ffffff",
+    node: "#faf9f5",
+    ink: "#1a1917",
+    muted: "#5c5a54",
+    line: "#e5e2d9",
+    accent: "#3f5c4d",
+    l4: "#2f6f8f",
+    l3a: "#b56a2b",
+    l3b: "#2f7d6d",
+    l2: "#4c5d8a",
+    l1: "#6b5b4b",
+    rsi: "#3d3a34",
+    loop1: "#3f6f8c",
+    loop2: "#7a4ea3",
   },
   dark: {
-    bg: "#141b26",
-    panel: "#1c2533",
-    node: "#222c3c",
-    ink: "#f3efe6",
-    muted: "#b3aa9c",
-    line: "#334155",
-    accent: "#5eead4",
-    l4: "#2dd4bf",
-    l3a: "#60a5fa",
-    l3b: "#c4b5fd",
-    l2: "#fb923c",
-    l1: "#f472b6",
-    rsi: "#e2e8f0",
+    bg: "#16181d",
+    panel: "#1a1c21",
+    node: "#22252c",
+    ink: "#f3f1ea",
+    muted: "#b0ada4",
+    line: "#343841",
+    accent: "#9dccb4",
+    l4: "#7eb6d4",
+    l3a: "#e0a36a",
+    l3b: "#7dccba",
+    l2: "#9aadd8",
+    l1: "#cbbba8",
+    rsi: "#d8d4cb",
+    loop1: "#8eb8d4",
+    loop2: "#c4a6e0",
   },
 };
 
@@ -60,7 +64,7 @@ const LAYER_KEY: Record<LayerId, keyof Palette> = {
   L1: "l1",
 };
 
-const FONT = "IBM Plex Sans, Noto Sans SC, sans-serif";
+const FONT = "Inter, Noto Sans SC, PingFang SC, sans-serif";
 
 interface NodeBox {
   project: Project;
@@ -73,7 +77,7 @@ interface NodeBox {
 interface ArchitectureDiagramProps {
   projects: Project[];
   selectedId: string | null;
-  theme: DiagramTheme;
+  theme: ThemeMode;
   onSelect: (id: string) => void;
 }
 
@@ -114,7 +118,7 @@ function placeGrid(
 }
 
 function maxCharsForWidth(width: number, fontSize: number) {
-  return Math.max(6, Math.floor((width - 14) / (fontSize * 0.58)));
+  return Math.max(6, Math.floor((width - 14) / (fontSize * 0.56)));
 }
 
 function wrapLabel(text: string, maxChars: number): string[] {
@@ -140,7 +144,10 @@ function wrapLabel(text: string, maxChars: number): string[] {
     }
     if (best) return best;
   }
-  return [text.slice(0, maxChars), text.slice(maxChars)];
+  if (text.length <= maxChars * 2) {
+    return [text.slice(0, maxChars), text.slice(maxChars)];
+  }
+  return [text.slice(0, maxChars), `${text.slice(maxChars, maxChars * 2 - 1)}…`];
 }
 
 function tint(hex: string, alpha: number) {
@@ -152,6 +159,19 @@ function tint(hex: string, alpha: number) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+const LOOP1 = [
+  { n: "1", title: "Profiling 与瓶颈诊断", sub: "定位瓶颈，估算优化收益" },
+  { n: "2", title: "Agent 规划与任务编排", sub: "拆解任务，协调多个智能体" },
+  { n: "3", title: "搜索算法与进化策略", sub: "生成候选方案，择优迭代" },
+  { n: "4", title: "内部评测与验收", sub: "验证正确性与性能，按需回退" },
+];
+
+const LOOP2 = [
+  { n: "5", title: "Memory 与知识积累", sub: "积累专家知识，跨任务复用经验" },
+  { n: "6", title: "Harness 自我进化", sub: "改进工具、技能与工作流" },
+  { n: "7", title: "递归自我改进", sub: "让新一代优化器继续改进自身" },
+];
+
 export const ArchitectureDiagram = forwardRef<SVGSVGElement, ArchitectureDiagramProps>(
   function ArchitectureDiagram({ projects, selectedId, theme, onSelect }, ref) {
     const c = PALETTES[theme];
@@ -162,106 +182,88 @@ export const ArchitectureDiagram = forwardRef<SVGSVGElement, ArchitectureDiagram
     }, [projects]);
 
     const nodes = useMemo(() => {
-      const l3aCore = byLayer.L3A.filter((project) => project.id !== "cannbot");
       return [
-        ...placeRow(byLayer.L4, 122, 70, 854, 46, 8),
-        ...placeGrid(l3aCore, 126, 168, 404, 2, 40, 8, 6),
-        ...placeGrid(byLayer.L3B, 562, 168, 404, 2, 40, 8, 6),
-        ...placeRow(byLayer.L2, 122, 438, 854, 46, 8),
-        ...placeRow(byLayer.L1, 122, 536, 854, 52, 8),
+        ...placeRow(byLayer.L4, 122, 78, 838, 50, 8),
+        ...placeGrid(byLayer.L3A, 128, 196, 400, 3, 44, 8, 8),
+        ...placeGrid(byLayer.L3B, 556, 196, 400, 3, 44, 8, 8),
+        ...placeRow(byLayer.L2, 122, 430, 838, 50, 8),
+        ...placeGrid(byLayer.L1, 122, 548, 838, 3, 46, 8, 8),
       ];
     }, [byLayer]);
-
-    const highlightDomestic = selectedId === "cannbot" || selectedId === "cake2";
 
     return (
       <svg
         ref={ref}
         viewBox="0 0 1280 720"
         role="img"
-        aria-label="AI Infer RSI 四层架构与自进化闭环"
+        aria-label="AI Infer RSI 技术全景图：三层优化栈、跨层评测与双闭环"
         style={{ background: c.bg }}
       >
         <rect x="0" y="0" width="1280" height="720" fill={c.bg} />
         <text x="20" y="26" fill={c.ink} fontSize="16" fontWeight="700" fontFamily={FONT}>
-          AI Infer RSI · 四层闭环架构
+          AI Infer RSI 技术全景图
         </text>
         <text x="20" y="42" fill={c.muted} fontSize="11" fontFamily={FONT}>
-          点击节点查看五要素详情 · 右侧 RSI 引擎自底向上回流
+          点击项目节点进入完整技术档案 · 右侧为 1 阶与 2 阶 RSI 闭环
         </text>
 
         {[
-          { id: "L4", y: 52, h: 74, title: "L4", sub: "服务系统层", color: c.l4 },
-          { id: "L3", y: 136, h: 268, title: "L3", sub: "推理引擎层", color: c.l3a },
-          { id: "L2", y: 414, h: 82, title: "L2", sub: "算子层", color: c.l2 },
-          { id: "L1", y: 514, h: 90, title: "L1", sub: "评测验证层", color: c.l1 },
+          { id: "L3", y: 54, h: 86, title: "L3", sub: "服务系统层", color: c.l4 },
+          { id: "L2", y: 150, h: 248, title: "L2", sub: "推理引擎层", color: c.l3a },
+          { id: "L1", y: 408, h: 86, title: "L1", sub: "算子层", color: c.l2 },
+          { id: "XL", y: 504, h: 188, title: "跨层", sub: "独立评测", color: c.l1 },
         ].map((rail) => (
           <g key={rail.id}>
             <rect x="14" y={rail.y} width="92" height={rail.h} rx="12" fill={c.panel} stroke={rail.color} />
             <text
               x="60"
-              y={rail.y + rail.h / 2 - 4}
+              y={rail.y + rail.h / 2 - 6}
               textAnchor="middle"
               fill={c.ink}
-              fontSize="16"
+              fontSize="15"
               fontWeight="700"
               fontFamily={FONT}
             >
               {rail.title}
             </text>
-            <text x="60" y={rail.y + rail.h / 2 + 14} textAnchor="middle" fill={c.muted} fontSize="11" fontFamily={FONT}>
+            <text x="60" y={rail.y + rail.h / 2 + 12} textAnchor="middle" fill={c.muted} fontSize="11" fontFamily={FONT}>
               {rail.sub}
             </text>
           </g>
         ))}
 
-        <rect x="114" y="52" width="870" height="74" rx="14" fill={tint(c.l4, 0.1)} stroke={c.l4} />
-        <text x="124" y="66" fill={c.l4} fontSize="11" fontWeight="700" fontFamily={FONT}>
-          L4 服务系统层
+        <rect x="114" y="54" width="854" height="86" rx="14" fill={tint(c.l4, 0.1)} stroke={c.l4} />
+        <text x="124" y="70" fill={c.l4} fontSize="11" fontWeight="700" fontFamily={FONT}>
+          L3 服务系统层 · 推理服务与系统自主优化
         </text>
 
-        <rect x="114" y="136" width="870" height="268" rx="14" fill={c.panel} stroke={c.line} />
-        <rect x="120" y="146" width="424" height="248" rx="12" fill={tint(c.l3a, 0.1)} stroke={c.l3a} />
-        <rect x="554" y="146" width="424" height="248" rx="12" fill={tint(c.l3b, 0.1)} stroke={c.l3b} />
-        <text x="130" y="162" fill={c.l3a} fontSize="12" fontWeight="700" fontFamily={FONT}>
-          路线 A · 推理引擎优化（存量演进）
+        <rect x="114" y="150" width="854" height="248" rx="14" fill={c.panel} stroke={c.line} />
+        <rect x="120" y="158" width="416" height="232" rx="12" fill={tint(c.l3a, 0.1)} stroke={c.l3a} />
+        <rect x="546" y="158" width="416" height="232" rx="12" fill={tint(c.l3b, 0.1)} stroke={c.l3b} />
+        <text x="130" y="176" fill={c.l3a} fontSize="12" fontWeight="700" fontFamily={FONT}>
+          路线 A · 现有推理引擎自主优化
         </text>
-        <text x="564" y="162" fill={c.l3b} fontSize="12" fontWeight="700" fontFamily={FONT}>
-          路线 B · 推理引擎生成（专用合成）
+        <text x="556" y="176" fill={c.l3b} fontSize="12" fontWeight="700" fontFamily={FONT}>
+          路线 B · 专用推理引擎自主生成
         </text>
 
-        <g onClick={() => onSelect(selectedId === "cannbot" ? "cake2" : "cannbot")} style={{ cursor: "pointer" }}>
-          <rect
-            x="126"
-            y="364"
-            width="412"
-            height="22"
-            rx="8"
-            fill={highlightDomestic ? tint(c.l3a, 0.22) : c.panel}
-            stroke={highlightDomestic ? c.l3a : c.line}
-          />
-          <text x="332" y="379" textAnchor="middle" fill={c.ink} fontSize="11" fontFamily={FONT}>
-            国产生态专题：CANNBot · CAKE2（华为昇腾）
-          </text>
-        </g>
-
-        <rect x="114" y="414" width="870" height="82" rx="14" fill={tint(c.l2, 0.1)} stroke={c.l2} />
-        <text x="124" y="430" fill={c.l2} fontSize="11" fontWeight="700" fontFamily={FONT}>
-          L2 算子层
+        <rect x="114" y="408" width="854" height="86" rx="14" fill={tint(c.l2, 0.1)} stroke={c.l2} />
+        <text x="124" y="424" fill={c.l2} fontSize="11" fontWeight="700" fontFamily={FONT}>
+          L1 算子层 · Kernel 自主优化
         </text>
-        <rect x="114" y="514" width="870" height="90" rx="14" fill={tint(c.l1, 0.1)} stroke={c.l1} />
-        <text x="124" y="530" fill={c.l1} fontSize="11" fontWeight="700" fontFamily={FONT}>
-          L1 评测验证层
+        <rect x="114" y="504" width="854" height="188" rx="14" fill={tint(c.l1, 0.1)} stroke={c.l1} />
+        <text x="124" y="522" fill={c.l1} fontSize="11" fontWeight="700" fontFamily={FONT}>
+          跨层独立评测与比较
         </text>
 
         {nodes.map((node) => {
           const selected = node.project.id === selectedId;
           const color = c[LAYER_KEY[node.project.layer]];
-          const nameSize = node.project.layer === "L1" ? 10 : 11;
+          const nameSize = node.w < 150 ? 10 : 11;
           const nameLines = wrapLabel(node.project.name, maxCharsForWidth(node.w, nameSize));
           const twoLine = nameLines.length > 1;
-          const nameY = twoLine ? node.y + 14 : node.y + 17;
-          const tagY = twoLine ? node.y + 42 : node.y + 32;
+          const nameY = twoLine ? node.y + 14 : node.y + 18;
+          const tagY = twoLine ? node.y + 40 : node.y + 34;
           return (
             <g
               key={node.project.id}
@@ -300,54 +302,64 @@ export const ArchitectureDiagram = forwardRef<SVGSVGElement, ArchitectureDiagram
           );
         })}
 
-        <rect x="996" y="52" width="268" height="552" rx="16" fill={c.panel} stroke={c.rsi} />
-        <text x="1130" y="76" textAnchor="middle" fill={c.ink} fontSize="15" fontWeight="700" fontFamily={FONT}>
-          RSI 自进化引擎
+        <rect x="980" y="54" width="286" height="638" rx="16" fill={c.panel} stroke={c.rsi} />
+        <text x="1123" y="78" textAnchor="middle" fill={c.ink} fontSize="14" fontWeight="700" fontFamily={FONT}>
+          RSI 共性技术体系
         </text>
-        <text x="1130" y="94" textAnchor="middle" fill={c.muted} fontSize="11" fontFamily={FONT}>
-          闭环回流 L2 / L3 / L4
+        <text x="1123" y="96" textAnchor="middle" fill={c.muted} fontSize="11" fontFamily={FONT}>
+          1 阶改进系统 · 2 阶改进优化器
         </text>
 
-        {[
-          { y: 486, stage: "STAGE 01", title: "Profiling 与反馈诊断" },
-          { y: 386, stage: "STAGE 02", title: "Memory 与知识沉淀" },
-          { y: 286, stage: "STAGE 03", title: "搜索与进化策略" },
-          { y: 186, stage: "STAGE 04", title: "Harness 自我进化" },
-        ].map((item, idx, arr) => (
-          <g key={item.stage}>
-            <rect x="1014" y={item.y} width="232" height="78" rx="12" fill={c.node} stroke={c.line} />
-            <text x="1030" y={item.y + 30} fill={c.accent} fontSize="11" fontWeight="700" fontFamily={FONT}>
-              {item.stage}
-            </text>
-            <text x="1030" y={item.y + 52} fill={c.ink} fontSize="13" fontWeight="600" fontFamily={FONT}>
-              {item.title}
-            </text>
-            {idx < arr.length - 1 ? (
-              <g>
-                <line x1="1130" y1={item.y} x2="1130" y2={item.y - 18} stroke={c.accent} strokeWidth="2" />
-                <polygon
-                  points={`1130,${item.y - 22} 1125,${item.y - 14} 1135,${item.y - 14}`}
-                  fill={c.accent}
-                />
-              </g>
-            ) : null}
-          </g>
-        ))}
-
-        <path d="M984 563 C 996 563, 1000 538, 1014 525" fill="none" stroke={c.l1} strokeWidth="2" />
-        <text x="1004" y="620" fill={c.muted} fontSize="10" fontFamily={FONT}>
-          L1 评测反馈
+        <text x="996" y="122" fill={c.loop1} fontSize="11" fontWeight="700" fontFamily={FONT}>
+          闭环一 · 推理系统优化（1 阶）
         </text>
-        <path
-          d="M1130 186 L1130 172 L1248 172 L1248 16 L990 16 L990 48"
-          fill="none"
-          stroke={c.accent}
-          strokeWidth="1.6"
-          strokeDasharray="4 4"
-        />
-        <polygon points="990,54 985,46 995,46" fill={c.accent} />
-        <text x="1118" y="12" textAnchor="middle" fill={c.muted} fontSize="10" fontFamily={FONT}>
-          回流优化
+        {LOOP1.map((item, idx) => {
+          const y = 132 + idx * 62;
+          return (
+            <g key={item.n}>
+              <rect x="996" y={y} width="254" height="54" rx="10" fill={c.node} stroke={c.line} />
+              <circle cx="1016" cy={y + 27} r="11" fill={tint(c.loop1, 0.18)} stroke={c.loop1} />
+              <text x="1016" y={y + 31} textAnchor="middle" fill={c.loop1} fontSize="11" fontWeight="700" fontFamily={FONT}>
+                {item.n}
+              </text>
+              <text x="1034" y={y + 22} fill={c.ink} fontSize="12" fontWeight="600" fontFamily={FONT}>
+                {item.title}
+              </text>
+              <text x="1034" y={y + 40} fill={c.muted} fontSize="10" fontFamily={FONT}>
+                {item.sub}
+              </text>
+            </g>
+          );
+        })}
+
+        <text x="996" y="396" fill={c.loop2} fontSize="11" fontWeight="700" fontFamily={FONT}>
+          闭环二 · 优化器自我改进（2 阶）
+        </text>
+        {LOOP2.map((item, idx) => {
+          const y = 406 + idx * 62;
+          return (
+            <g key={item.n}>
+              <rect x="996" y={y} width="254" height="54" rx="10" fill={c.node} stroke={c.line} />
+              <circle cx="1016" cy={y + 27} r="11" fill={tint(c.loop2, 0.18)} stroke={c.loop2} />
+              <text x="1016" y={y + 31} textAnchor="middle" fill={c.loop2} fontSize="11" fontWeight="700" fontFamily={FONT}>
+                {item.n}
+              </text>
+              <text x="1034" y={y + 22} fill={c.ink} fontSize="12" fontWeight="600" fontFamily={FONT}>
+                {item.title}
+              </text>
+              <text x="1034" y={y + 40} fill={c.muted} fontSize="10" fontFamily={FONT}>
+                {item.sub}
+              </text>
+            </g>
+          );
+        })}
+
+        <text x="1123" y="612" textAnchor="middle" fill={c.muted} fontSize="10" fontFamily={FONT}>
+          用相同预算在新任务上验证改进
+        </text>
+        <path d="M968 560 C 976 560, 980 548, 996 536" fill="none" stroke={c.l1} strokeWidth="2" />
+        <text x="996" y="668" fill={c.muted} fontSize="10" fontFamily={FONT}>
+          跨层评测反馈回流全栈
         </text>
 
         <text data-watermark="true" x="1258" y="708" textAnchor="end" fill={c.muted} opacity="0.7" fontSize="11" fontFamily={FONT}>

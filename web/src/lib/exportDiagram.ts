@@ -80,7 +80,7 @@ export async function exportDiagramPng(svg: SVGSVGElement, scale = 3) {
     canvas.height = 720 * scale;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("无法创建 Canvas 上下文");
-    const bg = getComputedStyle(svg).getPropertyValue("--diagram-bg").trim() || "#f6f1e7";
+    const bg = getComputedStyle(svg).getPropertyValue("--diagram-bg").trim() || "#f3f1ea";
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
