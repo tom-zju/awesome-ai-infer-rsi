@@ -150,7 +150,7 @@ function renderReadme(doc, projects, metricsDoc) {
   lines.push("");
   lines.push("右侧闭环为 **RSI 自进化引擎**：`STAGE 01 Profiling 与反馈诊断` → `STAGE 02 Memory 与知识沉淀` → `STAGE 03 搜索与进化策略` → `STAGE 04 Harness 自我进化`，由 L1 评测反馈自底向上回流到 L2 / L3 / L4。");
   lines.push("");
-  lines.push("网站首页提供 16:9 交互架构图，可点击项目节点查看五要素详情卡片，并导出 SVG / 高清 PNG。");
+  lines.push("网站首页提供 16:9 交互架构图，可点击项目节点查看五要素详情卡片，并导出 SVG / 高清 PNG。每个项目还可打开技术档案抽屉，查看闭环架构小图与结构化深潜字段。");
   lines.push("");
 
   for (const layer of LAYER_ORDER) {

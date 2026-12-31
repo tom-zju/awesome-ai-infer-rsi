@@ -4,9 +4,10 @@ import { formatStars, prTone } from "../lib/format";
 interface Props {
   projects: Project[];
   onSelect: (id: string) => void;
+  onOpenDossier: (id: string) => void;
 }
 
-export function ProjectDirectory({ projects, onSelect }: Props) {
+export function ProjectDirectory({ projects, onSelect, onOpenDossier }: Props) {
   if (!projects.length) {
     return (
       <section className="directory">
@@ -19,14 +20,7 @@ export function ProjectDirectory({ projects, onSelect }: Props) {
     <section className="directory">
       <div className="project-grid">
         {projects.map((project) => (
-          <a
-            key={project.id}
-            className="project-card"
-            href={project.repoUrl}
-            target="_blank"
-            rel="noreferrer"
-            onClick={() => onSelect(project.id)}
-          >
+          <article key={project.id} className="project-card">
             <div className="card-top">
               <h3>{project.name}</h3>
               <span className="pill">{project.layerLabel}</span>
@@ -47,21 +41,34 @@ export function ProjectDirectory({ projects, onSelect }: Props) {
               </div>
               <div className="meta-row">
                 {(project.upstreamPrs || []).map((pr) => (
-                  <span
+                  <a
                     key={pr.url}
                     className={`pill ${prTone(pr.status)}`}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      window.open(pr.url, "_blank", "noopener,noreferrer");
-                    }}
+                    href={pr.url}
+                    target="_blank"
+                    rel="noreferrer"
                   >
                     {pr.label} · {pr.status}
-                  </span>
+                  </a>
                 ))}
               </div>
             </div>
-          </a>
+            <div className="card-actions">
+              <button
+                className="btn primary"
+                type="button"
+                onClick={() => {
+                  onSelect(project.id);
+                  onOpenDossier(project.id);
+                }}
+              >
+                技术档案
+              </button>
+              <a className="btn" href={project.repoUrl} target="_blank" rel="noreferrer">
+                打开仓库
+              </a>
+            </div>
+          </article>
         ))}
       </div>
     </section>

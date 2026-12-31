@@ -11,6 +11,32 @@ export interface UpstreamPr {
   title?: string | null;
 }
 
+export type ArchRole = "input" | "optimizer" | "verifier" | "output";
+
+export interface ArchNode {
+  id: string;
+  label: string;
+  sublabel: string;
+  role: ArchRole;
+}
+
+export interface ArchLoop {
+  from: string;
+  to: string;
+  label: string;
+}
+
+export interface ProjectArchitecture {
+  nodes: ArchNode[];
+  feedbackLoop: ArchLoop;
+  outerLoop?: ArchLoop;
+}
+
+export interface ProjectReference {
+  label: string;
+  url: string;
+}
+
 export interface ProjectMetrics {
   host: string | null;
   stars: number | null;
@@ -38,6 +64,14 @@ export interface Project {
   repoUrl: string;
   repoLabel: string;
   statusNote: string;
+  background: string;
+  rsiDepth: string;
+  verification: string;
+  iterationSpeed: string;
+  integration: string;
+  limitations: string;
+  references?: ProjectReference[];
+  architecture: ProjectArchitecture;
   upstreamPrs?: UpstreamPr[];
   metrics: ProjectMetrics;
 }

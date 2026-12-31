@@ -4,6 +4,7 @@ import catalogJson from "./data/projects.generated.json";
 import { ArchitectureDiagram } from "./components/ArchitectureDiagram";
 import { FilterBar } from "./components/FilterBar";
 import { ProjectDetailCard } from "./components/ProjectDetailCard";
+import { ProjectDetailDrawer } from "./components/ProjectDetailDrawer";
 import { ProjectDirectory } from "./components/ProjectDirectory";
 import { exportDiagramPng, exportDiagramSvg } from "./lib/exportDiagram";
 import { hasMergedPr, matchesQuery } from "./lib/format";
@@ -26,12 +27,30 @@ function initialTheme(): "light" | "dark" {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+function readProjectHash(): string | null {
+  const match = window.location.hash.match(/(?:^|#|&)project=([^&]+)/);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
+function writeProjectHash(id: string | null) {
+  const url = new URL(window.location.href);
+  if (id) url.hash = `project=${id}`;
+  else url.hash = "";
+  window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+}
+
 export default function App() {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     typeof window === "undefined" ? "light" : initialTheme(),
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dossierId, setDossierId] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>({
     layer: "全部",
     hardware: null,
@@ -48,6 +67,33 @@ export default function App() {
   }, [theme]);
 
   const selected = catalog.projects.find((project) => project.id === selectedId) ?? null;
+  const dossier = catalog.projects.find((project) => project.id === dossierId) ?? null;
+
+  const openDossier = (id: string) => {
+    setSelectedId(id);
+    setDossierId(id);
+    writeProjectHash(id);
+  };
+
+  const closeDossier = () => {
+    setDossierId(null);
+    writeProjectHash(null);
+  };
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      const id = readProjectHash();
+      if (id && catalog.projects.some((project) => project.id === id)) {
+        setSelectedId(id);
+        setDossierId(id);
+      } else if (!id) {
+        setDossierId(null);
+      }
+    };
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
+  }, []);
 
   const visible = useMemo(() => {
     const layer = LAYER_FROM_FILTER[filters.layer];
@@ -78,7 +124,7 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="brand">
-          <p className="brand-kicker">Awesome AI Infer RSI · v1.1</p>
+          <p className="brand-kicker">Awesome AI Infer RSI · v1.2</p>
           <h1>AI 推理递归自我改进开源精选</h1>
           <p>
             把 L4 服务系统、L3 推理引擎、L2 算子与 L1 评测连成闭环。当前收录 {catalog.projects.length}{" "}
@@ -119,7 +165,7 @@ export default function App() {
             onSelect={setSelectedId}
           />
         </div>
-        <ProjectDetailCard project={selected} />
+        <ProjectDetailCard project={selected} onOpenDossier={openDossier} />
       </section>
 
       <section className="arch-overview">
@@ -133,7 +179,14 @@ export default function App() {
       </section>
 
       <FilterBar filters={filters} resultCount={visible.length} onChange={setFilters} />
-      <ProjectDirectory projects={visible} onSelect={setSelectedId} />
+      <ProjectDirectory projects={visible} onSelect={setSelectedId} onOpenDossier={openDossier} />
+      <ProjectDetailDrawer
+        project={dossier}
+        projects={catalog.projects}
+        theme={theme}
+        onClose={closeDossier}
+        onNavigate={openDossier}
+      />
 
       <footer className="footer">
         <span>数据源：data/projects.yaml · 指标同步：{catalog.metricsGeneratedAt ?? "构建时未附带实时指标"}</span>

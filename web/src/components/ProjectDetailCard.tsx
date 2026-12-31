@@ -3,9 +3,10 @@ import { activityLabel, formatPushed, formatStars, prTone } from "../lib/format"
 
 interface Props {
   project: Project | null;
+  onOpenDossier: (id: string) => void;
 }
 
-export function ProjectDetailCard({ project }: Props) {
+export function ProjectDetailCard({ project, onOpenDossier }: Props) {
   if (!project) {
     return (
       <section className="detail-card" aria-live="polite">
@@ -27,9 +28,14 @@ export function ProjectDetailCard({ project }: Props) {
             <span className="pill">{project.org}</span>
           </div>
         </div>
-        <a className="btn primary" href={project.repoUrl} target="_blank" rel="noreferrer">
-          打开仓库
-        </a>
+        <div className="detail-actions">
+          <button className="btn primary" type="button" onClick={() => onOpenDossier(project.id)}>
+            查看完整技术档案与架构图
+          </button>
+          <a className="btn" href={project.repoUrl} target="_blank" rel="noreferrer">
+            打开仓库
+          </a>
+        </div>
       </div>
 
       <div className="detail-grid">
