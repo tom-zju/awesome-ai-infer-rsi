@@ -1,35 +1,69 @@
-# Awesome AI Infer RSI
+# AI Infer RSI 技术全景
 
-> AI Inference Recursive Self-Improvement（AI 推理递归自我改进）中文开源精选：把推理服务、引擎、算子与评测连成可自我进化的闭环。
+[![在线交互全景站](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BA%A4%E4%BA%92%E5%85%A8%E6%99%AF%E7%AB%99-GitHub%20Pages-0b6bcb)](https://tom-zju.github.io/awesome-ai-infer-rsi/) [![收录项目数](https://img.shields.io/badge/%E6%94%B6%E5%BD%95%E9%A1%B9%E7%9B%AE-27-1f6feb)](#分类项目) [![License](https://img.shields.io/badge/License-%E5%90%84%E9%A1%B9%E7%9B%AE%E8%87%AA%E6%9C%89-6e7781)](#许可) [![自动同步状态](https://github.com/tom-zju/awesome-ai-infer-rsi/actions/workflows/daily-sync.yml/badge.svg)](https://github.com/tom-zju/awesome-ai-infer-rsi/actions/workflows/daily-sync.yml)
 
-- 交互式网站：[https://tom-zju.github.io/awesome-ai-infer-rsi/](https://tom-zju.github.io/awesome-ai-infer-rsi/)
-- 源仓库：[https://github.com/tom-zju/awesome-ai-infer-rsi](https://github.com/tom-zju/awesome-ai-infer-rsi)
-- 项目数量：**27**（已核验）
-- 指标同步：2026-12-31 07:46:52 UTC
+AI Infer RSI（AI Inference Recursive Self-Improvement，AI 推理递归自我改进）收录可核验的开源项目，把推理服务、引擎、算子与跨层评测连成可对照的技术全景。系统优化盯住推理性能与质量；递归改进则要求优化器在新任务上继续变强。
 
-![AI Infer RSI 四层闭环架构](assets/architecture.png)
+> 「系统优化关注推理性能与质量，递归改进关注优化器在新任务上的表现。」
 
-本仓库同时提供 **GitHub Awesome 列表** 与 **可交互静态站点**。所有条目以 [`data/projects.yaml`](data/projects.yaml) 为单一事实来源；Stars 与上游 PR 状态由 GitHub Actions 每日同步。
+本仓库同时提供 **GitHub Awesome 列表** 与 **[在线交互全景站](https://tom-zju.github.io/awesome-ai-infer-rsi/)**。条目以 [`data/projects.yaml`](data/projects.yaml) 为单一事实来源；Stars 与上游 PR 状态由 GitHub Actions 每日同步（最近一次：2026-12-31 07:46:52 UTC）。源仓库：[https://github.com/tom-zju/awesome-ai-infer-rsi](https://github.com/tom-zju/awesome-ai-infer-rsi)。
 
-## 什么是 AI Infer RSI
+![AI Infer RSI 技术全景图](assets/architecture.png)
 
-AI Infer RSI 指推理基础设施在真实负载反馈下的递归自我改进：系统先 Profiling 与诊断，再沉淀记忆与知识，随后搜索/进化优化策略，最后连 Harness 本身也可以被改进。评测层把加速结果送回上层，形成闭环。
+## 全景架构解读
 
-## 四层架构
+全景图左侧是 **三层推理优化栈 + 跨层独立评测**，右侧是贯穿全栈的 **RSI 共性技术体系**。每一层都在真实负载上改进推理系统；右侧闭环再把这些经验沉淀下来，用来改进优化器本身。
 
-| 层级 | 名称 | 角色 |
+### 三层推理优化栈 + 跨层独立评测
+
+| 层级 | 名称 | 关注点 |
 | --- | --- | --- |
-| **L4** | 服务系统层 | 在线调度、资源编排、生产推理服务与 RL 训推基础设施 |
-| **L3A** | 推理引擎层 · 路线 A | 优化现有引擎（vLLM / SGLang / CANN 等），存量演进 |
-| **L3B** | 推理引擎层 · 路线 B | 针对模型与硬件自主生成专用推理引擎 |
-| **L2** | 算子层 | Kernel / Triton / AscendC 等底层算子的自动设计与进化 |
-| **L1** | 评测验证层 | 正确性门禁、保留集、Speed-of-Light 与端到端服务基准 |
+| **L3** | 服务系统层 | 推理服务与系统自主优化：集群调度、服务编排、PD 分离与系统配置仿真，覆盖在线推理服务与 RL 训推协同。 |
+| **L2** | 推理引擎层 | 双路线并进。**路线 A · 现有推理引擎自主优化**：围绕 vLLM、SGLang、CANN 等主流框架做插件开发或向上游提交 PR。**路线 B · 专用推理引擎自主生成**：针对特定模型与硬件，跳过通用框架开销，自动合成专用推理引擎。 |
+| **L1** | 算子层 | Kernel 自主优化：CUDA、Triton、HIP 与 AscendC 底层算子的自动生成、融合与性能压榨。 |
+| **跨层** | 独立评测与比较 | 以硬件性能上限（SOL）、同预算公平对比、正确性检查与防作弊验证作为全栈裁判。 |
 
-右侧闭环为 **RSI 自进化引擎**：`STAGE 01 Profiling 与反馈诊断` → `STAGE 02 Memory 与知识沉淀` → `STAGE 03 搜索与进化策略` → `STAGE 04 Harness 自我进化`，由 L1 评测反馈自底向上回流到 L2 / L3 / L4。
+### RSI 共性技术体系：双闭环
 
-网站首页提供 16:9 交互架构图，可点击项目节点查看五要素详情卡片，并导出 SVG / 高清 PNG。
+右侧把优化过程拆成两个闭环。一阶闭环改进推理系统本身；二阶闭环改进优化器，并用相同预算在新任务上验证改进是否成立。
 
-## L4 · 推理服务与系统优化
+**闭环一 · 推理系统自主优化闭环（1 阶）**
+
+1. **Profiling 与瓶颈诊断**：定位瓶颈，估算优化收益。
+2. **Agent 规划与任务编排**：拆解任务，协调多个智能体。
+3. **搜索算法与进化策略**：生成候选方案，择优迭代。
+4. **内部评测与验收**：验证正确性与性能，按需回退。
+
+**闭环二 · 优化器自我改进闭环（2 阶）**
+
+5. **Memory 与知识积累**：积累专家知识，跨任务复用经验。
+6. **Harness 自我进化**：改进工具、技能与工作流。
+7. **递归自我改进**：让新一代优化器继续改进自身。核心准绳是 **用相同预算在新任务上验证改进**。
+
+在线全景站提供可点击的项目节点、五要素详情卡片，以及按硬件、引擎与已合入上游 PR 筛选的目录：[https://tom-zju.github.io/awesome-ai-infer-rsi/](https://tom-zju.github.io/awesome-ai-infer-rsi/)。
+
+## 为什么值得关注
+
+推理成本、时延与输出质量已经决定大模型能否稳定上线。越来越多的工作开始让 Agent 自己做 Profiling、改引擎、写 Kernel，再把结果送回评测。本仓库把分散在论文、开源仓库与上游引擎中的项目收成一张可对照的全景图，便于按层级、硬件生态和已合入 PR 做选型。
+
+## 选型与收录标准
+
+收录遵循可核验、可对照、可追踪的原则：
+
+1. **只收录可核验开源仓库**：仓库链接、论文与上游 PR 必须能公开打开。
+2. **明确标注硬件生态与适配引擎**：硬件标签覆盖 `NVIDIA`、`AMD`、`华为昇腾`、`Apple`、`国产加速卡` 与 `跨平台`；引擎标签覆盖 `vLLM`、`SGLang`、`PyTorch`、`FlashInfer`、`Megatron-LM` 与 `CANN`。
+3. **重点追踪已合入上游的真实 PR**：表格中的上游 PR 徽章来自公开 GitHub 记录，并由每日同步刷新状态。
+4. **通过 GitHub Actions 每日自动同步仓库活跃状态**：Stars、归档状态与 PR 状态会更新。纯口号项目，以及已归档停更的死链，不进入列表。
+
+选型时可先看全景图定位层级，再在对应表格里比较机构、Stars、维护状态与已合入上游 PR。需要交互筛选时，请使用在线全景站。
+
+## 分类项目
+
+下列表格按全景图层级排列。项目名链到开源仓库；上游 PR 列给出已核验的公开链接与当前状态。
+
+### L3 · 服务系统层（推理服务与系统自主优化）
+
+集群调度、服务编排、PD 分离与系统配置仿真，覆盖在线推理服务与 RL 训推协同。
 
 | 项目 | 机构 | 定位 | Stars | 状态 | 上游 PR |
 | --- | --- | --- | ---: | --- | --- |
@@ -38,7 +72,9 @@ AI Infer RSI 指推理基础设施在真实负载反馈下的递归自我改进�
 | [RedRSI-RL](https://github.com/redai-studio/RedRSI-RL) | 小红书（RAI Studio） | 面向后训练与 RL 基础设施（含 SGLang Rollout 推理采样）的递归自我改进框架。 | 35 | Apache-2.0 · 活跃维护 | — |
 | [AISimulate](https://github.com/ai-dynamo/aisimulate) | NVIDIA（AI Dynamo） | AIConfigurator 的继任项目，用于大规模推理部署的仿真建模与并行配置优化。 | 191 | 活跃维护（2026-12 更新） | — |
 
-## L3A · 现有推理引擎优化
+### L2 · 推理引擎层 · 路线 A（现有推理引擎自主优化）
+
+围绕 vLLM、SGLang、CANN 等主流框架做插件开发，或把优化结果作为 PR 提交上游。
 
 | 项目 | 机构 | 定位 | Stars | 状态 | 上游 PR |
 | --- | --- | --- | ---: | --- | --- |
@@ -49,7 +85,9 @@ AI Infer RSI 指推理基础设施在真实负载反馈下的递归自我改进�
 | [EvoInfer](https://github.com/infinigence/EvoInf-EvoInfer) | 无问芯穹（EvoInf） | 面向 vLLM 与 SGLang 的插件化端到端自动优化参考框架。 | 38 | 早期活跃（v0.0.1） | — |
 | [CANNBot](https://gitcode.com/cann/cannbot) | 华为 CANN 社区 | 昇腾 NPU 的官方 Infra 智能体层，覆盖算子开发、模型迁移与推理优化。 | — | CANN Open License 2.0 · 活跃 | — |
 
-## L3B · 专用推理引擎自主生成
+### L2 · 推理引擎层 · 路线 B（专用推理引擎自主生成）
+
+针对特定模型与硬件，跳过通用框架开销，自动合成专用推理引擎。
 
 | 项目 | 机构 | 定位 | Stars | 状态 | 上游 PR |
 | --- | --- | --- | ---: | --- | --- |
@@ -59,7 +97,9 @@ AI Infer RSI 指推理基础设施在真实负载反馈下的递归自我改进�
 | [ApxInf](https://github.com/infinigence/ApxInf) | 无问芯穹 | 基于 Rust、面向具身智能与边缘设备的 Agent 友好型专用推理引擎。 | 173 | 活跃维护（2026-12 更新） | — |
 | [JITEngine](https://github.com/skydiscover-ai/jitengine) | UC Berkeley SkyDiscover | 面向特定模型与本地硬件即时生成专用 LLM 服务引擎的实验集合。 | 48 | 维护中（2026-11 更新） | — |
 
-## L2 · 算子优化（Kernel）
+### L1 · 算子层（Kernel 自主优化）
+
+CUDA、Triton、HIP 与 AscendC 底层算子的自动生成、融合与性能压榨。
 
 | 项目 | 机构 | 定位 | Stars | 状态 | 上游 PR |
 | --- | --- | --- | ---: | --- | --- |
@@ -70,7 +110,9 @@ AI Infer RSI 指推理基础设施在真实负载反馈下的递归自我改进�
 | [KernelAgent](https://github.com/meta-pytorch/KernelAgent) | Meta PyTorch | 将 PyTorch 程序自动转为高性能 Triton Kernel 的硬件引导多智能体系统。 | 664 | 维护放缓（2026-07 更新） | — |
 | [AKO4X](https://github.com/TongmingLAIC/AKO4X) | TongmingLAIC | 支持「改进改进者」的闭环多智能体算子优化系统。 | 89 | 维护中（2026-09 更新） | — |
 
-## L1 · 推理评测系统
+### 跨层独立评测与比较
+
+以硬件性能上限（SOL）、同预算公平对比、正确性检查与防作弊验证，作为全栈裁判。
 
 | 项目 | 机构 | 定位 | Stars | 状态 | 上游 PR |
 | --- | --- | --- | ---: | --- | --- |
@@ -81,11 +123,13 @@ AI Infer RSI 指推理基础设施在真实负载反馈下的递归自我改进�
 | [HLS](https://github.com/humanityslastsystem/hls) | University of Washington / Stanford | Humanity's Last System，考验 Agent 从零构建推理引擎的超长周期极限基准。 | 19 | 较新基准（2026-11 更新） | — |
 | [SOL-ExecBench](https://github.com/nvidia/sol-execbench) | NVIDIA Research | 以硬件理论上限（Speed of Light）为核心标尺的 CUDA 算子评测基准。 | 362 | 活跃维护（2026-12 更新） | — |
 
-## 硬件与引擎覆盖
+## 使用与共建指南
 
-筛选维度与站点一致：硬件标签包括 `NVIDIA`、`AMD`、`华为昇腾`、`Apple`、`国产加速卡`、`跨平台`；引擎标签包括 `vLLM`、`SGLang`、`PyTorch`、`FlashInfer`、`Megatron-LM`、`CANN`。
+- 交互浏览与筛选：打开 [在线交互全景站](https://tom-zju.github.io/awesome-ai-infer-rsi/)，可按层级、硬件、引擎和已合入上游 PR 查看项目。
+- 贡献流程：阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。新增项目或补充上游 PR 时，只改 `data/projects.yaml`，再运行生成脚本。
+- 结构化提交：使用 [提交项目 / 上游 PR](https://github.com/tom-zju/awesome-ai-infer-rsi/issues/new?template=submit-project.yml) Issue 表单，维护者核验后写入目录。
 
-## 本地开发
+本地生成 README 与站点数据：
 
 ```bash
 npm install
@@ -96,10 +140,6 @@ npm run build --prefix web
 ```
 
 站点使用 Vite `base: "/awesome-ai-infer-rsi/"`，以便 GitHub Pages 正确解析静态资源。前端数据来自构建期打包的 `web/src/data/projects.generated.json`，运行时不再请求 GitHub API。
-
-## 贡献
-
-欢迎补充经过核验的项目或上游 PR。请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)，或使用 [提交项目 / 上游 PR](.github/ISSUE_TEMPLATE/submit-project.yml) Issue 表单。
 
 核心约定：
 
