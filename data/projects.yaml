@@ -410,10 +410,29 @@ projects:
     ecosystem: SGLang-Omni 语音与多模态推理服务栈。
     hardware: ["NVIDIA"]
     engines: ["SGLang"]
-    results: README 称社区通过该基准已产生 14 个向上游提交的优化 PR。
+    results: 与 SGLang-Omni 维护者共建真实生产负载；已核验向 sgl-project/sglang-omni 合入 14 条上游 PR（覆盖 Ming3-TTS、Qwen3-ASR/TTS、Whisper、MOSS-TTS/TD、Fish-S2-Pro、CosyVoice3）。
     repoUrl: https://github.com/OpenRSI-Foundation/OpenRSI-AI-Infra-Bench
     repoLabel: OpenRSI-Foundation/OpenRSI-AI-Infra-Bench
     statusNote: 活跃维护（2026-12 更新）
+    upstreamPrs:
+      - label: sglang-omni#3136
+        url: https://github.com/sgl-project/sglang-omni/pull/3136
+        status: MERGED
+      - label: sglang-omni#3071
+        url: https://github.com/sgl-project/sglang-omni/pull/3071
+        status: MERGED
+      - label: sglang-omni#2901
+        url: https://github.com/sgl-project/sglang-omni/pull/2901
+        status: MERGED
+      - label: sglang-omni#2881
+        url: https://github.com/sgl-project/sglang-omni/pull/2881
+        status: MERGED
+      - label: sglang-omni#2859
+        url: https://github.com/sgl-project/sglang-omni/pull/2859
+        status: MERGED
+      - label: sglang-omni#2779
+        url: https://github.com/sgl-project/sglang-omni/pull/2779
+        status: MERGED
 
   - id: inferencebench
     name: InferenceBench

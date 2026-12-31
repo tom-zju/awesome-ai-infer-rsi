@@ -44,11 +44,6 @@ function formatStars(metrics) {
   return "—";
 }
 
-function formatPushed(metrics) {
-  if (!metrics?.pushedAt) return "—";
-  return metrics.pushedAt.slice(0, 10);
-}
-
 function liveStatus(project, metrics) {
   if (metrics?.archived) return "已归档";
   return project.statusNote || "—";
@@ -135,7 +130,9 @@ function renderReadme(doc, projects, metricsDoc) {
   lines.push(`- 项目数量：**${projects.length}**（已核验）`);
   lines.push(`- 指标同步：${generatedAt}`);
   lines.push("");
-  lines.push("本仓库同时提供 **GitHub Awesome 列表** 与 **可交互静态站点**。所有条目以 [`data/projects.yaml`](data/projects.yaml) 为单一事实来源；Stars、最近推送与上游 PR 状态由 GitHub Actions 每日同步。");
+  lines.push("![AI Infer RSI 四层闭环架构](assets/architecture.png)");
+  lines.push("");
+  lines.push("本仓库同时提供 **GitHub Awesome 列表** 与 **可交互静态站点**。所有条目以 [`data/projects.yaml`](data/projects.yaml) 为单一事实来源；Stars 与上游 PR 状态由 GitHub Actions 每日同步。");
   lines.push("");
   lines.push("## 什么是 AI Infer RSI");
   lines.push("");
@@ -160,12 +157,12 @@ function renderReadme(doc, projects, metricsDoc) {
     const group = projects.filter((p) => p.layer === layer);
     lines.push(`## ${LAYER_HEADINGS[layer]}`);
     lines.push("");
-    lines.push("| 项目 | 机构 | 定位 | Stars | 最近推送 | 状态 | 上游 PR |");
-    lines.push("| --- | --- | --- | ---: | --- | --- | --- |");
+    lines.push("| 项目 | 机构 | 定位 | Stars | 状态 | 上游 PR |");
+    lines.push("| --- | --- | --- | ---: | --- | --- |");
     for (const p of group) {
       const name = `[${escapeCell(p.name)}](${p.repoUrl})`;
       lines.push(
-        `| ${name} | ${escapeCell(p.org)} | ${escapeCell(p.positioning)} | ${formatStars(p.metrics)} | ${formatPushed(p.metrics)} | ${escapeCell(liveStatus(p, p.metrics))} | ${renderPrCell(p, metricsDoc)} |`,
+        `| ${name} | ${escapeCell(p.org)} | ${escapeCell(p.positioning)} | ${formatStars(p.metrics)} | ${escapeCell(liveStatus(p, p.metrics))} | ${renderPrCell(p, metricsDoc)} |`,
       );
     }
     lines.push("");

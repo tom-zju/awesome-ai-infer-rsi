@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-31T06:58:24.571Z",
-  "metricsGeneratedAt": "2026-12-31T06:58:24.571Z",
+  "generatedAt": "2026-12-31T07:46:52.377Z",
+  "metricsGeneratedAt": "2026-12-31T07:46:52.377Z",
   "meta": {
     "title": "Awesome AI Infer RSI",
     "titleZh": "AI 推理递归自我改进开源精选",
@@ -73,7 +73,7 @@
         "license": "NOASSERTION",
         "skipped": false,
         "htmlUrl": "https://github.com/mit-han-lab/EvolvingInfra",
-        "fetchedAt": "2026-12-31T06:58:24.966Z"
+        "fetchedAt": "2026-12-31T07:46:52.739Z"
       }
     },
     {
@@ -108,7 +108,7 @@
         "license": "NOASSERTION",
         "skipped": false,
         "htmlUrl": "https://github.com/redai-studio/RedRSI-Serve",
-        "fetchedAt": "2026-12-31T06:58:25.281Z"
+        "fetchedAt": "2026-12-31T07:46:53.042Z"
       }
     },
     {
@@ -135,13 +135,13 @@
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
-        "stars": 34,
+        "stars": 35,
         "pushedAt": "2026-12-11T10:55:58Z",
         "archived": false,
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/redai-studio/RedRSI-RL",
-        "fetchedAt": "2026-12-31T06:58:25.583Z"
+        "fetchedAt": "2026-12-31T07:46:53.362Z"
       }
     },
     {
@@ -171,7 +171,7 @@
         "license": "NOASSERTION",
         "skipped": false,
         "htmlUrl": "https://github.com/ai-dynamo/aisim",
-        "fetchedAt": "2026-12-31T06:58:26.142Z"
+        "fetchedAt": "2026-12-31T07:46:53.896Z"
       }
     },
     {
@@ -215,13 +215,13 @@
       ],
       "metrics": {
         "host": "github.com",
-        "stars": 365,
-        "pushedAt": "2026-12-31T06:08:35Z",
+        "stars": 366,
+        "pushedAt": "2026-12-31T07:35:28Z",
         "archived": false,
         "license": "MIT",
         "skipped": false,
         "htmlUrl": "https://github.com/AMD-AGI/Hyperloom",
-        "fetchedAt": "2026-12-31T06:58:26.453Z"
+        "fetchedAt": "2026-12-31T07:46:54.171Z"
       }
     },
     {
@@ -268,12 +268,12 @@
       "metrics": {
         "host": "github.com",
         "stars": 339,
-        "pushedAt": "2026-12-31T05:23:23Z",
+        "pushedAt": "2026-12-31T07:39:38Z",
         "archived": false,
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/InferMatrixLab/InferRSI",
-        "fetchedAt": "2026-12-31T06:58:26.713Z"
+        "fetchedAt": "2026-12-31T07:46:54.464Z"
       }
     },
     {
@@ -303,7 +303,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/AMD-AGI/GEAK",
-        "fetchedAt": "2026-12-31T06:58:27.003Z"
+        "fetchedAt": "2026-12-31T07:46:54.779Z"
       }
     },
     {
@@ -337,7 +337,7 @@
         "license": "NOASSERTION",
         "skipped": false,
         "htmlUrl": "https://github.com/DAGroup-PKU/ResearchBoost-Agent",
-        "fetchedAt": "2026-12-31T06:58:27.249Z"
+        "fetchedAt": "2026-12-31T07:46:55.104Z"
       }
     },
     {
@@ -370,7 +370,7 @@
         "license": "NOASSERTION",
         "skipped": false,
         "htmlUrl": "https://github.com/infinigence/EvoInf-EvoInfer",
-        "fetchedAt": "2026-12-31T06:58:27.562Z"
+        "fetchedAt": "2026-12-31T07:46:55.403Z"
       }
     },
     {
@@ -436,7 +436,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/skydiscover-ai/skydiscover",
-        "fetchedAt": "2026-12-31T06:58:27.840Z"
+        "fetchedAt": "2026-12-31T07:46:55.698Z"
       }
     },
     {
@@ -487,7 +487,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/infinigence/EvoInf-EvoEngine",
-        "fetchedAt": "2026-12-31T06:58:28.090Z"
+        "fetchedAt": "2026-12-31T07:46:56.010Z"
       }
     },
     {
@@ -517,7 +517,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/crit-labs/crit",
-        "fetchedAt": "2026-12-31T06:58:28.389Z"
+        "fetchedAt": "2026-12-31T07:46:56.335Z"
       }
     },
     {
@@ -547,7 +547,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/infinigence/ApxInf",
-        "fetchedAt": "2026-12-31T06:58:28.709Z"
+        "fetchedAt": "2026-12-31T07:46:56.643Z"
       }
     },
     {
@@ -577,7 +577,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/skydiscover-ai/jitengine",
-        "fetchedAt": "2026-12-31T06:58:28.997Z"
+        "fetchedAt": "2026-12-31T07:46:56.944Z"
       }
     },
     {
@@ -610,7 +610,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/NVlabs/kda",
-        "fetchedAt": "2026-12-31T06:58:29.297Z"
+        "fetchedAt": "2026-12-31T07:46:57.193Z"
       }
     },
     {
@@ -644,7 +644,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/OpenBMB/ForgeKernel",
-        "fetchedAt": "2026-12-31T06:58:29.611Z"
+        "fetchedAt": "2026-12-31T07:46:57.478Z"
       }
     },
     {
@@ -674,7 +674,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/infinigence/EvoInf-EvoKernel",
-        "fetchedAt": "2026-12-31T06:58:29.867Z"
+        "fetchedAt": "2026-12-31T07:46:57.795Z"
       }
     },
     {
@@ -738,7 +738,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/meta-pytorch/KernelAgent",
-        "fetchedAt": "2026-12-31T06:58:30.126Z"
+        "fetchedAt": "2026-12-31T07:46:58.070Z"
       }
     },
     {
@@ -770,7 +770,7 @@
         "license": "MIT",
         "skipped": false,
         "htmlUrl": "https://github.com/TongmingLAIC/AKO4X",
-        "fetchedAt": "2026-12-31T06:58:30.410Z"
+        "fetchedAt": "2026-12-31T07:46:58.322Z"
       }
     },
     {
@@ -789,11 +789,60 @@
       "engines": [
         "SGLang"
       ],
-      "results": "README 称社区通过该基准已产生 14 个向上游提交的优化 PR。",
+      "results": "与 SGLang-Omni 维护者共建真实生产负载；已核验向 sgl-project/sglang-omni 合入 14 条上游 PR（覆盖 Ming3-TTS、Qwen3-ASR/TTS、Whisper、MOSS-TTS/TD、Fish-S2-Pro、CosyVoice3）。",
       "repoUrl": "https://github.com/OpenRSI-Foundation/OpenRSI-AI-Infra-Bench",
       "repoLabel": "OpenRSI-Foundation/OpenRSI-AI-Infra-Bench",
       "statusNote": "活跃维护（2026-12 更新）",
-      "upstreamPrs": [],
+      "upstreamPrs": [
+        {
+          "label": "sglang-omni#3136",
+          "url": "https://github.com/sgl-project/sglang-omni/pull/3136",
+          "status": "MERGED",
+          "liveStatus": "MERGED",
+          "merged": true,
+          "title": "[Perf][Ming3-TTS] Accelerate non-streaming 0.5B synthesis"
+        },
+        {
+          "label": "sglang-omni#3071",
+          "url": "https://github.com/sgl-project/sglang-omni/pull/3071",
+          "status": "MERGED",
+          "liveStatus": "MERGED",
+          "merged": true,
+          "title": "[Perf][MOSS-TD] Reduce prefill and audio encoder overhead"
+        },
+        {
+          "label": "sglang-omni#2901",
+          "url": "https://github.com/sgl-project/sglang-omni/pull/2901",
+          "status": "MERGED",
+          "liveStatus": "MERGED",
+          "merged": true,
+          "title": "[Perf][Whisper] Combine trajectory streaming and inference optimizations"
+        },
+        {
+          "label": "sglang-omni#2881",
+          "url": "https://github.com/sgl-project/sglang-omni/pull/2881",
+          "status": "MERGED",
+          "liveStatus": "MERGED",
+          "merged": true,
+          "title": "[Perf][Qwen3-ASR] Overlap whole-prompt prefill with decode"
+        },
+        {
+          "label": "sglang-omni#2859",
+          "url": "https://github.com/sgl-project/sglang-omni/pull/2859",
+          "status": "MERGED",
+          "liveStatus": "MERGED",
+          "merged": true,
+          "title": "[Perf][MOSS-TTS] Fuse channel embeddings and overlap graphed decode"
+        },
+        {
+          "label": "sglang-omni#2779",
+          "url": "https://github.com/sgl-project/sglang-omni/pull/2779",
+          "status": "MERGED",
+          "liveStatus": "MERGED",
+          "merged": true,
+          "title": "[Perf][Qwen3-TTS] Reuse Base prefill and vocoder graphs"
+        }
+      ],
       "metrics": {
         "host": "github.com",
         "stars": 43,
@@ -802,7 +851,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/OpenRSI-Foundation/OpenRSI-AI-Infra-Bench",
-        "fetchedAt": "2026-12-31T06:58:30.726Z"
+        "fetchedAt": "2026-12-31T07:46:58.621Z"
       }
     },
     {
@@ -834,7 +883,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/aisa-group/InferenceBench",
-        "fetchedAt": "2026-12-31T06:58:30.996Z"
+        "fetchedAt": "2026-12-31T07:46:58.875Z"
       }
     },
     {
@@ -866,7 +915,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/AMD-AGI/AgentKernelArena",
-        "fetchedAt": "2026-12-31T06:58:31.303Z"
+        "fetchedAt": "2026-12-31T07:46:59.177Z"
       }
     },
     {
@@ -900,7 +949,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/flashinfer-ai/flashinfer-bench",
-        "fetchedAt": "2026-12-31T06:58:31.626Z"
+        "fetchedAt": "2026-12-31T07:46:59.485Z"
       }
     },
     {
@@ -932,7 +981,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/humanityslastsystem/hls",
-        "fetchedAt": "2026-12-31T06:58:31.928Z"
+        "fetchedAt": "2026-12-31T07:46:59.806Z"
       }
     },
     {
@@ -962,7 +1011,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/NVIDIA/SOL-ExecBench",
-        "fetchedAt": "2026-12-31T06:58:32.187Z"
+        "fetchedAt": "2026-12-31T07:47:00.106Z"
       }
     }
   ]

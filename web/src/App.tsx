@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import catalogJson from "./data/projects.generated.json";
 import { ArchitectureDiagram } from "./components/ArchitectureDiagram";
 import { FilterBar } from "./components/FilterBar";
@@ -30,7 +31,7 @@ export default function App() {
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     typeof window === "undefined" ? "light" : initialTheme(),
   );
-  const [selectedId, setSelectedId] = useState<string | null>(catalog.projects[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>({
     layer: "全部",
     hardware: null,
@@ -39,6 +40,7 @@ export default function App() {
     query: "",
   });
   const [exporting, setExporting] = useState<"svg" | "png" | null>(null);
+  const [cleanExport, setCleanExport] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -60,12 +62,14 @@ export default function App() {
   }, [filters]);
 
   async function handleExport(kind: "svg" | "png") {
-    if (!svgRef.current) return;
     setExporting(kind);
+    flushSync(() => setCleanExport(true));
     try {
+      if (!svgRef.current) return;
       if (kind === "svg") exportDiagramSvg(svgRef.current);
       else await exportDiagramPng(svgRef.current, 3);
     } finally {
+      flushSync(() => setCleanExport(false));
       setExporting(null);
     }
   }
@@ -74,7 +78,7 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="brand">
-          <p className="brand-kicker">Awesome AI Infer RSI · v1</p>
+          <p className="brand-kicker">Awesome AI Infer RSI · v1.1</p>
           <h1>AI 推理递归自我改进开源精选</h1>
           <p>
             把 L4 服务系统、L3 推理引擎、L2 算子与 L1 评测连成闭环。当前收录 {catalog.projects.length}{" "}
@@ -110,7 +114,7 @@ export default function App() {
           <ArchitectureDiagram
             ref={svgRef}
             projects={catalog.projects}
-            selectedId={selectedId}
+            selectedId={cleanExport ? null : selectedId}
             theme={theme}
             onSelect={setSelectedId}
           />
