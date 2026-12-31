@@ -60,10 +60,26 @@
     sourceUrl: https://github.com/example/example-engine
     walkthrough:
       overview: 如何读这张图。
+      firstPrinciples:          # 可选。从第一性原理说明架构为何必须长成这样
+        lead: 一两句点出该领域不可回避的系统约束。
+        constraints:
+          - title: 硬约束 1
+            detail: 底层瓶颈，以及朴素做法为何失败。
+            designResponse: 图中哪一列/哪条环专门打破这条约束。
+        takeaway: 因此架构自然拆成这些子系统与闭环。
       loops:
-        - { name: Loop 1, order: 1阶内环, tone: blue, path: A → B → C, detail: 闭环解读。 }
+        - name: Loop 1
+          order: 1阶内环
+          tone: blue
+          path: A → B → C
+          detail: 闭环深讲。
+          whyNeeded: 去掉这一环会怎样。
       zones:
         - { title: 泳道 1, badge: 模块, detail: 子系统解读。 }
+      endToEndRun:              # 可选。跟着箭头走完一轮
+        scenario: 一个贴合项目领域的真实优化场景。
+        steps:
+          - { step: "1", actor: 泳道/模块名, action: 这一步发生了什么，以及沿箭头传给下一步的信号。 }
   architecture:
     summary: 一两句概括端到端架构与闭环数据流。
     nodes:            # 5–6 个模块：4 个 main + 1–2 个 support
