@@ -6,9 +6,12 @@ AI Infer RSI（AI Inference Recursive Self-Improvement，AI 推理递归自我�
 
 > 「系统优化关注推理性能与质量，递归改进关注优化器在新任务上的表现。」
 
-本仓库同时提供 **GitHub Awesome 列表** 与 **[在线交互全景站](https://tom-zju.github.io/awesome-ai-infer-rsi/)**。条目以 [`data/projects.yaml`](data/projects.yaml) 为单一事实来源；Stars 与上游 PR 状态由 GitHub Actions 每日同步（最近一次：2026-12-31 07:46:52 UTC）。源仓库：[https://github.com/tom-zju/awesome-ai-infer-rsi](https://github.com/tom-zju/awesome-ai-infer-rsi)。
+> [!NOTE]
+> - **在线交互全景站**：[打开 GitHub Pages 站点](https://tom-zju.github.io/awesome-ai-infer-rsi/)（支持按层级、硬件、引擎与上游 PR 筛选，点击项目可查看完整技术档案与架构闭环图）
+> - **单一事实来源**：全部条目与技术档案统一维护在 [`data/projects.yaml`](data/projects.yaml)
+> - **每日自动同步**：Stars 与上游 PR 状态由 [GitHub Actions](https://github.com/tom-zju/awesome-ai-infer-rsi/actions/workflows/daily-sync.yml) 每日刷新（最近同步：`2026-12-31 15:46 UTC+8`）
 
-![AI Infer RSI 技术全景图](assets/architecture.png)
+![AI Infer RSI 技术全景图](assets/ai-infer-rsi-panorama.png)
 
 ## 全景架构解读
 
@@ -40,7 +43,7 @@ AI Infer RSI（AI Inference Recursive Self-Improvement，AI 推理递归自我�
 6. **Harness 自我进化**：改进工具、技能与工作流。
 7. **递归自我改进**：让新一代优化器继续改进自身。核心准绳是 **用相同预算在新任务上验证改进**。
 
-在线全景站提供可点击的项目节点、五要素详情卡片，以及按硬件、引擎与已合入上游 PR 筛选的目录：[https://tom-zju.github.io/awesome-ai-infer-rsi/](https://tom-zju.github.io/awesome-ai-infer-rsi/)。
+[在线交互全景站](https://tom-zju.github.io/awesome-ai-infer-rsi/) 提供可点击的项目节点、五要素详情卡片、v1.2 完整技术档案与架构闭环图，并支持按层级、硬件、引擎与已合入上游 PR 筛选。
 
 ## 为什么值得关注
 
@@ -79,7 +82,7 @@ AI Infer RSI（AI Inference Recursive Self-Improvement，AI 推理递归自我�
 | 项目 | 机构 | 定位 | Stars | 状态 | 上游 PR |
 | --- | --- | --- | ---: | --- | --- |
 | [Hyperloom](https://github.com/AMD-AGI/Hyperloom) | AMD AGI | 端到端自动优化现有主流推理引擎的多智能体 Harness。 | 366 | 高频维护（2026-12 更新） | [![sglang#41071](https://img.shields.io/badge/sglang%2341071-merged-2ea44f)](https://github.com/sgl-project/sglang/pull/41071) [![vllm#58539](https://img.shields.io/badge/vllm%2358539-merged-2ea44f)](https://github.com/vllm-project/vllm/pull/58539) |
-| [InferRSI](https://github.com/InferMatrixLab/InferRSI) | InferMatrixLab | 通用型跨硬件推理优化 RSI 引擎。 | 339 | 高频维护（2026-12 更新） | [![vllm-omni#9827](https://img.shields.io/badge/vllm-omni%239827-merged-2ea44f)](https://github.com/vllm-project/vllm-omni/pull/9827) [![vllm-omni#8729](https://img.shields.io/badge/vllm-omni%238729-merged-2ea44f)](https://github.com/vllm-project/vllm-omni/pull/8729) |
+| [InferRSI](https://github.com/InferMatrixLab/InferRSI) | InferMatrixLab | 通用型跨硬件推理优化 RSI 引擎。 | 339 | 高频维护（2026-12 更新） | [![vllm-omni#9827](https://img.shields.io/badge/vllm--omni%239827-merged-2ea44f)](https://github.com/vllm-project/vllm-omni/pull/9827) [![vllm-omni#8729](https://img.shields.io/badge/vllm--omni%238729-merged-2ea44f)](https://github.com/vllm-project/vllm-omni/pull/8729) |
 | [GEAK V5](https://github.com/AMD-AGI/GEAK) | AMD AGI | 从请求调度到关键路径 Kernel 的全栈 LLM 服务自进化优化系统。 | 242 | 活跃维护（2026-12 更新） | — |
 | [ResearchBoost-Agent](https://github.com/DAGroup-PKU/ResearchBoost-Agent) | 北京大学 DAGroup | 面向 AI 训练与推理代码的自主剖析、优化与严格验收 Agent。 | 746 | 活跃维护（2026-12 更新） | — |
 | [EvoInfer](https://github.com/infinigence/EvoInf-EvoInfer) | 无问芯穹（EvoInf） | 面向 vLLM 与 SGLang 的插件化端到端自动优化参考框架。 | 38 | 早期活跃（v0.0.1） | — |
@@ -116,7 +119,7 @@ CUDA、Triton、HIP 与 AscendC 底层算子的自动生成、融合与性能压
 
 | 项目 | 机构 | 定位 | Stars | 状态 | 上游 PR |
 | --- | --- | --- | ---: | --- | --- |
-| [OpenRSI AI Infra Bench](https://github.com/OpenRSI-Foundation/OpenRSI-AI-Infra-Bench) | OpenRSI Foundation | 面向多模态语音推理流水线的端到端基础设施优化基准。 | 43 | 活跃维护（2026-12 更新） | [![sglang-omni#3136](https://img.shields.io/badge/sglang-omni%233136-merged-2ea44f)](https://github.com/sgl-project/sglang-omni/pull/3136) [![sglang-omni#3071](https://img.shields.io/badge/sglang-omni%233071-merged-2ea44f)](https://github.com/sgl-project/sglang-omni/pull/3071) [![sglang-omni#2901](https://img.shields.io/badge/sglang-omni%232901-merged-2ea44f)](https://github.com/sgl-project/sglang-omni/pull/2901) [![sglang-omni#2881](https://img.shields.io/badge/sglang-omni%232881-merged-2ea44f)](https://github.com/sgl-project/sglang-omni/pull/2881) [![sglang-omni#2859](https://img.shields.io/badge/sglang-omni%232859-merged-2ea44f)](https://github.com/sgl-project/sglang-omni/pull/2859) [![sglang-omni#2779](https://img.shields.io/badge/sglang-omni%232779-merged-2ea44f)](https://github.com/sgl-project/sglang-omni/pull/2779) |
+| [OpenRSI AI Infra Bench](https://github.com/OpenRSI-Foundation/OpenRSI-AI-Infra-Bench) | OpenRSI Foundation | 面向多模态语音推理流水线的端到端基础设施优化基准。 | 43 | 活跃维护（2026-12 更新） | [![sglang-omni#3136](https://img.shields.io/badge/sglang--omni%233136-merged-2ea44f)](https://github.com/sgl-project/sglang-omni/pull/3136) [![sglang-omni#3071](https://img.shields.io/badge/sglang--omni%233071-merged-2ea44f)](https://github.com/sgl-project/sglang-omni/pull/3071) [![sglang-omni#2901](https://img.shields.io/badge/sglang--omni%232901-merged-2ea44f)](https://github.com/sgl-project/sglang-omni/pull/2901) [![sglang-omni#2881](https://img.shields.io/badge/sglang--omni%232881-merged-2ea44f)](https://github.com/sgl-project/sglang-omni/pull/2881) [![sglang-omni#2859](https://img.shields.io/badge/sglang--omni%232859-merged-2ea44f)](https://github.com/sgl-project/sglang-omni/pull/2859) [![sglang-omni#2779](https://img.shields.io/badge/sglang--omni%232779-merged-2ea44f)](https://github.com/sgl-project/sglang-omni/pull/2779) |
 | [InferenceBench](https://github.com/aisa-group/InferenceBench) | AISA Group | 考察 Agent 从零部署并端到端优化 OpenAI 兼容推理服务的实战基准。 | 60 | 活跃维护（2026-12 更新） | — |
 | [AgentKernelArena](https://github.com/AMD-AGI/AgentKernelArena) | AMD AGI | 面向完整 Agent 算子工作流与泛化能力的大规模评测竞技场。 | 133 | 活跃维护（2026-12 更新） | — |
 | [FlashInfer Bench](https://github.com/flashinfer-ai/flashinfer-bench) | FlashInfer 社区 | 打通算子生成、标准化评测与生产部署的闭环基准框架。 | 319 | 活跃维护 · MLSys 2026 官方 | — |

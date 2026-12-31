@@ -65,6 +65,34 @@ function prBadge(status) {
   return s.toLowerCase() || "unknown";
 }
 
+/** Escape shields.io static-badge segments: `-` → `--`, `_` → `__`. */
+function escapeShieldsSegment(text) {
+  return String(text ?? "")
+    .replace(/_/g, "__")
+    .replace(/-/g, "--");
+}
+
+function shieldsBadgeUrl(label, message, color) {
+  return `https://img.shields.io/badge/${encodeURIComponent(escapeShieldsSegment(label))}-${encodeURIComponent(escapeShieldsSegment(message))}-${color}`;
+}
+
+function formatSyncTimeUtc8(iso) {
+  if (!iso) return "尚未同步";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")} UTC+8`;
+}
+
 function renderPrCell(project, metrics) {
   const prs = project.upstreamPrs || [];
   if (!prs.length) return "—";
@@ -73,7 +101,7 @@ function renderPrCell(project, metrics) {
       const live = metrics?.upstreamPrs?.[pr.url];
       const status = live?.status || pr.status;
       const color = status === "MERGED" ? "2ea44f" : status === "OPEN" ? "1f6feb" : "6e7781";
-      const badge = `https://img.shields.io/badge/${encodeURIComponent(pr.label)}-${prBadge(status)}-${color}`;
+      const badge = shieldsBadgeUrl(pr.label, prBadge(status), color);
       return `[![${pr.label}](${badge})](${pr.url})`;
     })
     .join(" ");
@@ -124,9 +152,7 @@ function renderReadme(doc, projects, metricsDoc) {
   const meta = doc.meta || {};
   const pages = meta.pages || "https://tom-zju.github.io/awesome-ai-infer-rsi/";
   const repo = meta.repo || "https://github.com/tom-zju/awesome-ai-infer-rsi";
-  const generatedAt = metricsDoc?.generatedAt
-    ? metricsDoc.generatedAt.replace("T", " ").replace(/\.\d+Z$/, " UTC")
-    : "尚未同步";
+  const generatedAt = formatSyncTimeUtc8(metricsDoc?.generatedAt);
 
   const issueForm = `${repo}/issues/new?template=submit-project.yml`;
   const syncBadge = `${repo}/actions/workflows/daily-sync.yml/badge.svg`;
@@ -137,9 +163,9 @@ function renderReadme(doc, projects, metricsDoc) {
   lines.push("");
   lines.push(
     [
-      `[![在线交互全景站](https://img.shields.io/badge/${encodeURIComponent("在线交互全景站")}-GitHub%20Pages-0b6bcb)](${pages})`,
-      `[![收录项目数](https://img.shields.io/badge/${encodeURIComponent("收录项目")}-${projects.length}-1f6feb)](#分类项目)`,
-      `[![License](https://img.shields.io/badge/License-${encodeURIComponent("各项目自有")}-6e7781)](#许可)`,
+      `[![在线交互全景站](${shieldsBadgeUrl("在线交互全景站", "GitHub Pages", "0b6bcb")})](${pages})`,
+      `[![收录项目数](${shieldsBadgeUrl("收录项目", String(projects.length), "1f6feb")})](#分类项目)`,
+      `[![License](${shieldsBadgeUrl("License", "各项目自有", "6e7781")})](#许可)`,
       `[![自动同步状态](${syncBadge})](${syncUrl})`,
     ].join(" "),
   );
@@ -150,11 +176,16 @@ function renderReadme(doc, projects, metricsDoc) {
   lines.push("");
   lines.push("> 「系统优化关注推理性能与质量，递归改进关注优化器在新任务上的表现。」");
   lines.push("");
+  lines.push("> [!NOTE]");
   lines.push(
-    `本仓库同时提供 **GitHub Awesome 列表** 与 **[在线交互全景站](${pages})**。条目以 [\`data/projects.yaml\`](data/projects.yaml) 为单一事实来源；Stars 与上游 PR 状态由 GitHub Actions 每日同步（最近一次：${generatedAt}）。源仓库：[${repo}](${repo})。`,
+    `> - **在线交互全景站**：[打开 GitHub Pages 站点](${pages})（支持按层级、硬件、引擎与上游 PR 筛选，点击项目可查看完整技术档案与架构闭环图）`,
+  );
+  lines.push("> - **单一事实来源**：全部条目与技术档案统一维护在 [`data/projects.yaml`](data/projects.yaml)");
+  lines.push(
+    `> - **每日自动同步**：Stars 与上游 PR 状态由 [GitHub Actions](${syncUrl}) 每日刷新（最近同步：\`${generatedAt}\`）`,
   );
   lines.push("");
-  lines.push("![AI Infer RSI 技术全景图](assets/architecture.png)");
+  lines.push("![AI Infer RSI 技术全景图](assets/ai-infer-rsi-panorama.png)");
   lines.push("");
   lines.push("## 全景架构解读");
   lines.push("");
@@ -189,7 +220,7 @@ function renderReadme(doc, projects, metricsDoc) {
   lines.push("7. **递归自我改进**：让新一代优化器继续改进自身。核心准绳是 **用相同预算在新任务上验证改进**。");
   lines.push("");
   lines.push(
-    `在线全景站提供可点击的项目节点、五要素详情卡片，以及按硬件、引擎与已合入上游 PR 筛选的目录：[${pages}](${pages})。`,
+    `[在线交互全景站](${pages}) 提供可点击的项目节点、五要素详情卡片、v1.2 完整技术档案与架构闭环图，并支持按层级、硬件、引擎与已合入上游 PR 筛选。`,
   );
   lines.push("");
   lines.push("## 为什么值得关注");
