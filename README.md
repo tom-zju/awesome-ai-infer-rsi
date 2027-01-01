@@ -9,7 +9,7 @@ AI Infer RSI（AI Inference Recursive Self-Improvement，AI 推理递归自我�
 > [!NOTE]
 > - **在线交互全景站**：[打开 GitHub Pages 站点](https://tom-zju.github.io/awesome-ai-infer-rsi/)（支持按层级、硬件、引擎与上游 PR 筛选，点击项目可查看完整技术档案与架构闭环图）
 > - **单一事实来源**：全部条目与技术档案统一维护在 [`data/projects.yaml`](data/projects.yaml)
-> - **每日自动同步**：Stars 与上游 PR 状态由 [GitHub Actions](https://github.com/tom-zju/awesome-ai-infer-rsi/actions/workflows/daily-sync.yml) 每日刷新（最近同步：`2026-12-31 15:46 UTC+8`）
+> - **每日自动同步**：Stars 与上游 PR 状态由 [GitHub Actions](https://github.com/tom-zju/awesome-ai-infer-rsi/actions/workflows/daily-sync.yml) 每日刷新（最近同步：`2027-01-01 16:58 UTC+8`）
 
 ![AI Infer RSI 技术全景图](assets/ai-infer-rsi-panorama.png)
 
@@ -71,9 +71,9 @@ AI Infer RSI（AI Inference Recursive Self-Improvement，AI 推理递归自我�
 | 项目 | 机构 | 定位 | Stars | 状态 | 上游 PR |
 | --- | --- | --- | ---: | --- | --- |
 | [EvolvingInfra](https://github.com/mit-han-lab/EvolvingInfra) | MIT-HAN-Lab | 面向多智能体推理负载的在线自适应服务系统框架。 | 472 | 持续维护（2026-12 更新） | — |
-| [RedRSI-Serve](https://github.com/redai-studio/RedRSI-Serve) | 小红书（RAI Studio） | 面向生产环境 LLM/VLM 推理服务的多智能体 Infra RSI 系统。 | 165 | Apache-2.0 · 活跃维护 | — |
+| [RedRSI-Serve](https://github.com/redai-studio/RedRSI-Serve) | 小红书（RAI Studio） | 面向生产环境 LLM/VLM 推理服务的多智能体 Infra RSI 系统。 | 166 | Apache-2.0 · 活跃维护 | — |
 | [RedRSI-RL](https://github.com/redai-studio/RedRSI-RL) | 小红书（RAI Studio） | 面向后训练与 RL 基础设施（含 SGLang Rollout 推理采样）的递归自我改进框架。 | 35 | Apache-2.0 · 活跃维护 | — |
-| [AISimulate](https://github.com/ai-dynamo/aisimulate) | NVIDIA（AI Dynamo） | AIConfigurator 的继任项目，用于大规模推理部署的仿真建模与并行配置优化。 | 191 | 活跃维护（2026-12 更新） | — |
+| [AISimulate](https://github.com/ai-dynamo/aisimulate) | NVIDIA（AI Dynamo） | AIConfigurator 的继任项目，用于大规模推理部署的仿真建模与并行配置优化。 | 192 | 活跃维护（2026-12 更新） | — |
 
 ### L2 · 推理引擎层 · 路线 A（现有推理引擎自主优化）
 
@@ -82,10 +82,10 @@ AI Infer RSI（AI Inference Recursive Self-Improvement，AI 推理递归自我�
 | 项目 | 机构 | 定位 | Stars | 状态 | 上游 PR |
 | --- | --- | --- | ---: | --- | --- |
 | [Hyperloom](https://github.com/AMD-AGI/Hyperloom) | AMD AGI | 端到端自动优化现有主流推理引擎的多智能体 Harness。 | 366 | 高频维护（2026-12 更新） | [![sglang#41071](https://img.shields.io/badge/sglang%2341071-merged-2ea44f)](https://github.com/sgl-project/sglang/pull/41071) [![vllm#58539](https://img.shields.io/badge/vllm%2358539-merged-2ea44f)](https://github.com/vllm-project/vllm/pull/58539) |
-| [InferRSI](https://github.com/InferMatrixLab/InferRSI) | InferMatrixLab | 通用型跨硬件推理优化 RSI 引擎。 | 339 | 高频维护（2026-12 更新） | [![vllm-omni#9827](https://img.shields.io/badge/vllm--omni%239827-merged-2ea44f)](https://github.com/vllm-project/vllm-omni/pull/9827) [![vllm-omni#8729](https://img.shields.io/badge/vllm--omni%238729-merged-2ea44f)](https://github.com/vllm-project/vllm-omni/pull/8729) |
-| [GEAK V5](https://github.com/AMD-AGI/GEAK) | AMD AGI | 从请求调度到关键路径 Kernel 的全栈 LLM 服务自进化优化系统。 | 242 | 活跃维护（2026-12 更新） | — |
-| [ResearchBoost-Agent](https://github.com/DAGroup-PKU/ResearchBoost-Agent) | 北京大学 DAGroup | 面向 AI 训练与推理代码的自主剖析、优化与严格验收 Agent。 | 746 | 活跃维护（2026-12 更新） | — |
-| [EvoInfer](https://github.com/infinigence/EvoInf-EvoInfer) | 无问芯穹（EvoInf） | 面向 vLLM 与 SGLang 的插件化端到端自动优化参考框架。 | 38 | 早期活跃（v0.0.1） | — |
+| [InferRSI](https://github.com/InferMatrixLab/InferRSI) | InferMatrixLab | 通用型跨硬件推理优化 RSI 引擎。 | 341 | 高频维护（2026-12 更新） | [![vllm-omni#9827](https://img.shields.io/badge/vllm--omni%239827-merged-2ea44f)](https://github.com/vllm-project/vllm-omni/pull/9827) [![vllm-omni#8729](https://img.shields.io/badge/vllm--omni%238729-merged-2ea44f)](https://github.com/vllm-project/vllm-omni/pull/8729) |
+| [GEAK V5](https://github.com/AMD-AGI/GEAK) | AMD AGI | 从请求调度到关键路径 Kernel 的全栈 LLM 服务自进化优化系统。 | 243 | 活跃维护（2026-12 更新） | — |
+| [ResearchBoost-Agent](https://github.com/DAGroup-PKU/ResearchBoost-Agent) | 北京大学 DAGroup | 面向 AI 训练与推理代码的自主剖析、优化与严格验收 Agent。 | 744 | 活跃维护（2026-12 更新） | — |
+| [EvoInfer](https://github.com/infinigence/EvoInf-EvoInfer) | 无问芯穹（EvoInf） | 面向 vLLM 与 SGLang 的插件化端到端自动优化参考框架。 | 39 | 早期活跃（v0.0.1） | — |
 | [CANNBot](https://gitcode.com/cann/cannbot) | 华为 CANN 社区 | 昇腾 NPU 的官方 Infra 智能体层，覆盖算子开发、模型迁移与推理优化。 | — | CANN Open License 2.0 · 活跃 | — |
 
 ### L2 · 推理引擎层 · 路线 B（专用推理引擎自主生成）
@@ -95,7 +95,7 @@ AI Infer RSI（AI Inference Recursive Self-Improvement，AI 推理递归自我�
 | 项目 | 机构 | 定位 | Stars | 状态 | 上游 PR |
 | --- | --- | --- | ---: | --- | --- |
 | [SkyDiscover / SkySynth](https://github.com/skydiscover-ai/skydiscover) | UC Berkeley SkyDiscover | 集通用进化发现（EvoX）、系统优化（SkyOpt）与专用引擎合成（SkySynth）于一体的开源平台。 | 808 | Apache-2.0 · 活跃维护 | — |
-| [EvoEngine](https://github.com/infinigence/EvoInf-EvoEngine) | 无问芯穹（EvoInf） | 论文名 EngineTailor，面向单模型与单设备的最小完整推理引擎沙箱优化框架。 | 34 | 活跃维护（2026-12 更新） | [![ApxInf#283](https://img.shields.io/badge/ApxInf%23283-open-1f6feb)](https://github.com/infinigence/ApxInf/pull/283) [![ApxInf#284](https://img.shields.io/badge/ApxInf%23284-open-1f6feb)](https://github.com/infinigence/ApxInf/pull/284) |
+| [EvoEngine](https://github.com/infinigence/EvoInf-EvoEngine) | 无问芯穹（EvoInf） | 论文名 EngineTailor，面向单模型与单设备的最小完整推理引擎沙箱优化框架。 | 35 | 活跃维护（2026-12 更新） | [![ApxInf#283](https://img.shields.io/badge/ApxInf%23283-open-1f6feb)](https://github.com/infinigence/ApxInf/pull/283) [![ApxInf#284](https://img.shields.io/badge/ApxInf%23284-open-1f6feb)](https://github.com/infinigence/ApxInf/pull/284) |
 | [crit](https://github.com/crit-labs/crit) | crit-labs | 面向 Agent 为指定 GPU 与 LLM 构建高性能专用推理引擎的工具包。 | 60 | 活跃维护（2026-12 更新） | — |
 | [ApxInf](https://github.com/infinigence/ApxInf) | 无问芯穹 | 基于 Rust、面向具身智能与边缘设备的 Agent 友好型专用推理引擎。 | 173 | 活跃维护（2026-12 更新） | — |
 | [JITEngine](https://github.com/skydiscover-ai/jitengine) | UC Berkeley SkyDiscover | 面向特定模型与本地硬件即时生成专用 LLM 服务引擎的实验集合。 | 48 | 维护中（2026-11 更新） | — |
@@ -106,11 +106,11 @@ CUDA、Triton、HIP 与 AscendC 底层算子的自动生成、融合与性能压
 
 | 项目 | 机构 | 定位 | Stars | 状态 | 上游 PR |
 | --- | --- | --- | ---: | --- | --- |
-| [KDA](https://github.com/NVlabs/kda) | NVIDIA NVlabs（联合 MIT-HAN-Lab） | Kernel Design Agents，大规模并行自主优化 CUDA 算子的标杆框架。 | 1993 | Apache-2.0 · 活跃维护 | — |
-| [ForgeKernel](https://github.com/OpenBMB/ForgeKernel) | OpenBMB | 具备课程学习与跨算子知识库的自进化 GPU/NPU Kernel Agent。 | 377 | Apache-2.0 · 维护中 | — |
-| [EvoKernel](https://github.com/infinigence/EvoInf-EvoKernel) | 无问芯穹（EvoInf） | 隔离工作区驱动、支持跨任务共享记忆的编码 Agent 算子优化框架。 | 48 | 早期活跃（2026-12 开源） | — |
+| [KDA](https://github.com/NVlabs/kda) | NVIDIA NVlabs（联合 MIT-HAN-Lab） | Kernel Design Agents，大规模并行自主优化 CUDA 算子的标杆框架。 | 1997 | Apache-2.0 · 活跃维护 | — |
+| [ForgeKernel](https://github.com/OpenBMB/ForgeKernel) | OpenBMB | 具备课程学习与跨算子知识库的自进化 GPU/NPU Kernel Agent。 | 378 | Apache-2.0 · 维护中 | — |
+| [EvoKernel](https://github.com/infinigence/EvoInf-EvoKernel) | 无问芯穹（EvoInf） | 隔离工作区驱动、支持跨任务共享记忆的编码 Agent 算子优化框架。 | 49 | 早期活跃（2026-12 开源） | — |
 | [CAKE2](https://gitcode.com/cann/cannbot/tree/master/plugins-community/collaborative-agent-kernel-evolution) | 华为 CANN 社区 | Collaborative Agent Kernel Evolution 2，面向昇腾 NPU 的协作进化算子生成插件。 | — | 活跃维护（2026-12 更新） | — |
-| [KernelAgent](https://github.com/meta-pytorch/KernelAgent) | Meta PyTorch | 将 PyTorch 程序自动转为高性能 Triton Kernel 的硬件引导多智能体系统。 | 664 | 维护放缓（2026-07 更新） | — |
+| [KernelAgent](https://github.com/meta-pytorch/KernelAgent) | Meta PyTorch | 将 PyTorch 程序自动转为高性能 Triton Kernel 的硬件引导多智能体系统。 | 665 | 维护放缓（2026-07 更新） | — |
 | [AKO4X](https://github.com/TongmingLAIC/AKO4X) | TongmingLAIC | 支持「改进改进者」的闭环多智能体算子优化系统。 | 89 | 维护中（2026-09 更新） | — |
 
 ### 跨层独立评测与比较
