@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2027-01-01T08:58:18.252Z",
-  "metricsGeneratedAt": "2027-01-01T08:58:18.252Z",
+  "generatedAt": "2027-01-02T08:37:56.943Z",
+  "metricsGeneratedAt": "2027-01-02T08:37:56.943Z",
   "meta": {
     "title": "Awesome AI Infer RSI",
     "titleZh": "AI 推理递归自我改进开源精选",
@@ -333,13 +333,13 @@
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
-        "stars": 472,
+        "stars": 474,
         "pushedAt": "2026-12-15T07:44:11Z",
         "archived": false,
         "license": "NOASSERTION",
         "skipped": false,
         "htmlUrl": "https://github.com/mit-han-lab/EvolvingInfra",
-        "fetchedAt": "2027-01-01T08:58:18.631Z"
+        "fetchedAt": "2027-01-02T08:37:57.506Z"
       }
     },
     {
@@ -647,12 +647,12 @@
       "metrics": {
         "host": "github.com",
         "stars": 166,
-        "pushedAt": "2026-12-22T10:43:30Z",
+        "pushedAt": "2027-01-01T16:57:03Z",
         "archived": false,
         "license": "NOASSERTION",
         "skipped": false,
         "htmlUrl": "https://github.com/redai-studio/RedRSI-Serve",
-        "fetchedAt": "2027-01-01T08:58:18.883Z"
+        "fetchedAt": "2027-01-02T08:37:57.843Z"
       }
     },
     {
@@ -963,7 +963,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/redai-studio/RedRSI-RL",
-        "fetchedAt": "2027-01-01T08:58:19.204Z"
+        "fetchedAt": "2027-01-02T08:37:58.155Z"
       }
     },
     {
@@ -1253,13 +1253,13 @@
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
-        "stars": 192,
-        "pushedAt": "2026-12-31T21:45:42Z",
+        "stars": 193,
+        "pushedAt": "2027-01-01T11:22:57Z",
         "archived": false,
         "license": "NOASSERTION",
         "skipped": false,
         "htmlUrl": "https://github.com/ai-dynamo/aisim",
-        "fetchedAt": "2027-01-01T08:58:19.609Z"
+        "fetchedAt": "2027-01-02T08:37:58.749Z"
       }
     },
     {
@@ -1569,13 +1569,13 @@
       "differentiator": "同层 InferRSI 强调跨硬件双环与知识开关对照，GEAK V5 用可进化 Brain 同时改调度与 Kernel，ResearchBoost-Agent 用冻结裁判加速训练/推理代码，EvoInfer 走插件交付，CANNBot 是昇腾入口。Hyperloom 是 AMD 上现有引擎的一阶优化 harness，强项是噪声门验收和已核验的上游 PR。若目标是把优化合入 vLLM/SGLang 且硬件是 AMD，优先选它。",
       "metrics": {
         "host": "github.com",
-        "stars": 366,
-        "pushedAt": "2026-12-31T13:17:45Z",
+        "stars": 368,
+        "pushedAt": "2027-01-02T08:34:32Z",
         "archived": false,
         "license": "MIT",
         "skipped": false,
         "htmlUrl": "https://github.com/AMD-AGI/Hyperloom",
-        "fetchedAt": "2027-01-01T08:58:19.907Z"
+        "fetchedAt": "2027-01-02T08:37:59.028Z"
       }
     },
     {
@@ -1894,12 +1894,12 @@
       "metrics": {
         "host": "github.com",
         "stars": 341,
-        "pushedAt": "2027-01-01T07:20:15Z",
+        "pushedAt": "2027-01-02T08:37:21Z",
         "archived": false,
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/InferMatrixLab/InferRSI",
-        "fetchedAt": "2027-01-01T08:58:20.175Z"
+        "fetchedAt": "2027-01-02T08:37:59.325Z"
       }
     },
     {
@@ -2196,7 +2196,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/AMD-AGI/GEAK",
-        "fetchedAt": "2027-01-01T08:58:20.454Z"
+        "fetchedAt": "2027-01-02T08:37:59.641Z"
       }
     },
     {
@@ -2491,13 +2491,13 @@
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
-        "stars": 744,
+        "stars": 748,
         "pushedAt": "2026-12-27T11:56:11Z",
         "archived": false,
         "license": "NOASSERTION",
         "skipped": false,
         "htmlUrl": "https://github.com/DAGroup-PKU/ResearchBoost-Agent",
-        "fetchedAt": "2027-01-01T08:58:20.718Z"
+        "fetchedAt": "2027-01-02T08:37:59.931Z"
       }
     },
     {
@@ -2791,7 +2791,7 @@
         "license": "NOASSERTION",
         "skipped": false,
         "htmlUrl": "https://github.com/infinigence/EvoInf-EvoInfer",
-        "fetchedAt": "2027-01-01T08:58:20.980Z"
+        "fetchedAt": "2027-01-02T08:38:00.216Z"
       }
     },
     {
@@ -3395,13 +3395,13 @@
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
-        "stars": 808,
+        "stars": 809,
         "pushedAt": "2026-12-30T02:17:49Z",
         "archived": false,
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/skydiscover-ai/skydiscover",
-        "fetchedAt": "2027-01-01T08:58:21.210Z"
+        "fetchedAt": "2027-01-02T08:38:00.518Z"
       }
     },
     {
@@ -3724,7 +3724,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/infinigence/EvoInf-EvoEngine",
-        "fetchedAt": "2027-01-01T08:58:21.488Z"
+        "fetchedAt": "2027-01-02T08:38:00.823Z"
       }
     },
     {
@@ -4015,12 +4015,12 @@
       "metrics": {
         "host": "github.com",
         "stars": 60,
-        "pushedAt": "2026-12-29T02:17:08Z",
+        "pushedAt": "2027-01-02T01:58:01Z",
         "archived": false,
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/crit-labs/crit",
-        "fetchedAt": "2027-01-01T08:58:21.722Z"
+        "fetchedAt": "2027-01-02T08:38:01.114Z"
       }
     },
     {
@@ -4310,13 +4310,13 @@
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
-        "stars": 173,
+        "stars": 174,
         "pushedAt": "2026-12-29T06:14:22Z",
         "archived": false,
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/infinigence/ApxInf",
-        "fetchedAt": "2027-01-01T08:58:21.997Z"
+        "fetchedAt": "2027-01-02T08:38:01.445Z"
       }
     },
     {
@@ -4612,7 +4612,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/skydiscover-ai/jitengine",
-        "fetchedAt": "2027-01-01T08:58:22.250Z"
+        "fetchedAt": "2027-01-02T08:38:01.760Z"
       }
     },
     {
@@ -4911,13 +4911,13 @@
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
-        "stars": 1997,
+        "stars": 2000,
         "pushedAt": "2026-12-31T17:16:42Z",
         "archived": false,
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/NVlabs/kda",
-        "fetchedAt": "2027-01-01T08:58:22.570Z"
+        "fetchedAt": "2027-01-02T08:38:02.068Z"
       }
     },
     {
@@ -5223,7 +5223,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/OpenBMB/ForgeKernel",
-        "fetchedAt": "2027-01-01T08:58:22.862Z"
+        "fetchedAt": "2027-01-02T08:38:02.444Z"
       }
     },
     {
@@ -5514,7 +5514,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/infinigence/EvoInf-EvoKernel",
-        "fetchedAt": "2027-01-01T08:58:23.177Z"
+        "fetchedAt": "2027-01-02T08:38:02.734Z"
       }
     },
     {
@@ -6116,13 +6116,13 @@
       "upstreamPrs": [],
       "metrics": {
         "host": "github.com",
-        "stars": 665,
+        "stars": 666,
         "pushedAt": "2026-09-08T13:25:17Z",
         "archived": false,
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/meta-pytorch/KernelAgent",
-        "fetchedAt": "2027-01-01T08:58:23.453Z"
+        "fetchedAt": "2027-01-02T08:38:03.107Z"
       }
     },
     {
@@ -6426,7 +6426,7 @@
         "license": "MIT",
         "skipped": false,
         "htmlUrl": "https://github.com/TongmingLAIC/AKO4X",
-        "fetchedAt": "2027-01-01T08:58:23.756Z"
+        "fetchedAt": "2027-01-02T08:38:03.424Z"
       }
     },
     {
@@ -6774,7 +6774,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/OpenRSI-Foundation/OpenRSI-AI-Infra-Bench",
-        "fetchedAt": "2027-01-01T08:58:24.060Z"
+        "fetchedAt": "2027-01-02T08:38:03.795Z"
       }
     },
     {
@@ -7072,7 +7072,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/aisa-group/InferenceBench",
-        "fetchedAt": "2027-01-01T08:58:24.328Z"
+        "fetchedAt": "2027-01-02T08:38:04.069Z"
       }
     },
     {
@@ -7371,7 +7371,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/AMD-AGI/AgentKernelArena",
-        "fetchedAt": "2027-01-01T08:58:24.626Z"
+        "fetchedAt": "2027-01-02T08:38:04.379Z"
       }
     },
     {
@@ -7677,7 +7677,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/flashinfer-ai/flashinfer-bench",
-        "fetchedAt": "2027-01-01T08:58:24.900Z"
+        "fetchedAt": "2027-01-02T08:38:04.697Z"
       }
     },
     {
@@ -7970,7 +7970,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/humanityslastsystem/hls",
-        "fetchedAt": "2027-01-01T08:58:25.222Z"
+        "fetchedAt": "2027-01-02T08:38:04.985Z"
       }
     },
     {
@@ -8267,7 +8267,7 @@
         "license": "Apache-2.0",
         "skipped": false,
         "htmlUrl": "https://github.com/NVIDIA/SOL-ExecBench",
-        "fetchedAt": "2027-01-01T08:58:25.473Z"
+        "fetchedAt": "2027-01-02T08:38:05.300Z"
       }
     }
   ]

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T08:58:18.252Z",
+  "generatedAt": "2027-01-02T08:37:56.943Z",
   "source": "github-rest",
   "authenticated": true,
   "projects": {
@@ -11,7 +11,7 @@
       "repoUrl": "https://github.com/mit-han-lab/EvolvingInfra",
       "htmlUrl": "https://github.com/mit-han-lab/EvolvingInfra",
       "fullName": "mit-han-lab/EvolvingInfra",
-      "stars": 472,
+      "stars": 474,
       "pushedAt": "2026-12-15T07:44:11Z",
       "archived": false,
       "license": "NOASSERTION",
@@ -19,7 +19,7 @@
       "description": "An inference framework that adapt to diverse and dynamic agent workloads",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:18.631Z"
+      "fetchedAt": "2027-01-02T08:37:57.506Z"
     },
     "redrsi-serve": {
       "id": "redrsi-serve",
@@ -30,14 +30,14 @@
       "htmlUrl": "https://github.com/redai-studio/RedRSI-Serve",
       "fullName": "redai-studio/RedRSI-Serve",
       "stars": 166,
-      "pushedAt": "2026-12-22T10:43:30Z",
+      "pushedAt": "2027-01-01T16:57:03Z",
       "archived": false,
       "license": "NOASSERTION",
       "defaultBranch": "main",
       "description": "A Trustworthy, High-Efficiency, and Self-Evolving Multi-Agent RSI System for Production LLM Serving",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:18.883Z"
+      "fetchedAt": "2027-01-02T08:37:57.843Z"
     },
     "redrsi-rl": {
       "id": "redrsi-rl",
@@ -55,7 +55,7 @@
       "description": "Recursive Self-Improvement of Post-Training Infrastructure via Memory-Driven Evolving Workflows and Runtime Co-Design",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:19.204Z"
+      "fetchedAt": "2027-01-02T08:37:58.155Z"
     },
     "aisimulate": {
       "id": "aisimulate",
@@ -65,15 +65,15 @@
       "repoUrl": "https://github.com/ai-dynamo/aisimulate",
       "htmlUrl": "https://github.com/ai-dynamo/aisim",
       "fullName": "ai-dynamo/aisim",
-      "stars": 192,
-      "pushedAt": "2026-12-31T21:45:42Z",
+      "stars": 193,
+      "pushedAt": "2027-01-01T11:22:57Z",
       "archived": false,
       "license": "NOASSERTION",
       "defaultBranch": "main",
       "description": "AISim predicts LLM serving behavior and searches for strong deployment configurations offline, without bringing up a GPU serving cluster",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:19.609Z"
+      "fetchedAt": "2027-01-02T08:37:58.749Z"
     },
     "hyperloom": {
       "id": "hyperloom",
@@ -83,15 +83,15 @@
       "repoUrl": "https://github.com/AMD-AGI/Hyperloom",
       "htmlUrl": "https://github.com/AMD-AGI/Hyperloom",
       "fullName": "AMD-AGI/Hyperloom",
-      "stars": 366,
-      "pushedAt": "2026-12-31T13:17:45Z",
+      "stars": 368,
+      "pushedAt": "2027-01-02T08:34:32Z",
       "archived": false,
       "license": "MIT",
       "defaultBranch": "main",
       "description": "An agentic system that auto-optimizes LLM workloads on AMD GPUs.",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:19.907Z"
+      "fetchedAt": "2027-01-02T08:37:59.028Z"
     },
     "inferrsi": {
       "id": "inferrsi",
@@ -102,14 +102,14 @@
       "htmlUrl": "https://github.com/InferMatrixLab/InferRSI",
       "fullName": "InferMatrixLab/InferRSI",
       "stars": 341,
-      "pushedAt": "2027-01-01T07:20:15Z",
+      "pushedAt": "2027-01-02T08:37:21Z",
       "archived": false,
       "license": "Apache-2.0",
       "defaultBranch": "main",
       "description": "A universal RSI engine for inference optimization",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:20.175Z"
+      "fetchedAt": "2027-01-02T08:37:59.325Z"
     },
     "geak-v5": {
       "id": "geak-v5",
@@ -127,7 +127,7 @@
       "description": "Generating Efficient AI-Centric Kernels",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:20.454Z"
+      "fetchedAt": "2027-01-02T08:37:59.641Z"
     },
     "researchboost-agent": {
       "id": "researchboost-agent",
@@ -137,7 +137,7 @@
       "repoUrl": "https://github.com/DAGroup-PKU/ResearchBoost-Agent",
       "htmlUrl": "https://github.com/DAGroup-PKU/ResearchBoost-Agent",
       "fullName": "DAGroup-PKU/ResearchBoost-Agent",
-      "stars": 744,
+      "stars": 748,
       "pushedAt": "2026-12-27T11:56:11Z",
       "archived": false,
       "license": "NOASSERTION",
@@ -145,7 +145,7 @@
       "description": "An autonomous agent that profiles, optimizes, and validates AI training code.",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:20.718Z"
+      "fetchedAt": "2027-01-02T08:37:59.931Z"
     },
     "evoinfer": {
       "id": "evoinfer",
@@ -163,7 +163,7 @@
       "description": null,
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:20.980Z"
+      "fetchedAt": "2027-01-02T08:38:00.216Z"
     },
     "cannbot": {
       "id": "cannbot",
@@ -181,7 +181,7 @@
       "repoUrl": "https://github.com/skydiscover-ai/skydiscover",
       "htmlUrl": "https://github.com/skydiscover-ai/skydiscover",
       "fullName": "skydiscover-ai/skydiscover",
-      "stars": 808,
+      "stars": 809,
       "pushedAt": "2026-12-30T02:17:49Z",
       "archived": false,
       "license": "Apache-2.0",
@@ -189,7 +189,7 @@
       "description": "AI-Driven Scientific, Algorithmic, and Systems Discovery",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:21.210Z"
+      "fetchedAt": "2027-01-02T08:38:00.518Z"
     },
     "evoengine": {
       "id": "evoengine",
@@ -207,7 +207,7 @@
       "description": "Minimal but complete inference engines, optimized by coding agents under verified acceptance (DAI '26)",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:21.488Z"
+      "fetchedAt": "2027-01-02T08:38:00.823Z"
     },
     "crit": {
       "id": "crit",
@@ -218,14 +218,14 @@
       "htmlUrl": "https://github.com/crit-labs/crit",
       "fullName": "crit-labs/crit",
       "stars": 60,
-      "pushedAt": "2026-12-29T02:17:08Z",
+      "pushedAt": "2027-01-02T01:58:01Z",
       "archived": false,
       "license": "Apache-2.0",
       "defaultBranch": "main",
       "description": "Agentic toolkit for building and optimizing high-performance inference engines tailored to your GPU and desired LLM.",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:21.722Z"
+      "fetchedAt": "2027-01-02T08:38:01.114Z"
     },
     "apxinf": {
       "id": "apxinf",
@@ -235,7 +235,7 @@
       "repoUrl": "https://github.com/infinigence/ApxInf",
       "htmlUrl": "https://github.com/infinigence/ApxInf",
       "fullName": "infinigence/ApxInf",
-      "stars": 173,
+      "stars": 174,
       "pushedAt": "2026-12-29T06:14:22Z",
       "archived": false,
       "license": "Apache-2.0",
@@ -243,7 +243,7 @@
       "description": null,
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:21.997Z"
+      "fetchedAt": "2027-01-02T08:38:01.445Z"
     },
     "jitengine": {
       "id": "jitengine",
@@ -261,7 +261,7 @@
       "description": "LLM serving engines that SkyDiscover builds on the fly for specific AI models and hardware: Qwen3.6-35B-A3B, Qwen3.8-Flash-Next and Flint on Apple silicon Macs",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:22.250Z"
+      "fetchedAt": "2027-01-02T08:38:01.760Z"
     },
     "kda": {
       "id": "kda",
@@ -271,7 +271,7 @@
       "repoUrl": "https://github.com/NVlabs/kda",
       "htmlUrl": "https://github.com/NVlabs/kda",
       "fullName": "NVlabs/kda",
-      "stars": 1997,
+      "stars": 2000,
       "pushedAt": "2026-12-31T17:16:42Z",
       "archived": false,
       "license": "Apache-2.0",
@@ -279,7 +279,7 @@
       "description": "Kernel Design Agents (KDA) is a agent-centric workflow to write high-performance CUDA Kernels.",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:22.570Z"
+      "fetchedAt": "2027-01-02T08:38:02.068Z"
     },
     "forgekernel": {
       "id": "forgekernel",
@@ -297,7 +297,7 @@
       "description": null,
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:22.862Z"
+      "fetchedAt": "2027-01-02T08:38:02.444Z"
     },
     "evokernel": {
       "id": "evokernel",
@@ -315,7 +315,7 @@
       "description": "EvoKernel orchestrates coding agents to write, benchmark, and optimize GPU kernels on real hardware.",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:23.177Z"
+      "fetchedAt": "2027-01-02T08:38:02.734Z"
     },
     "cake2": {
       "id": "cake2",
@@ -333,7 +333,7 @@
       "repoUrl": "https://github.com/meta-pytorch/KernelAgent",
       "htmlUrl": "https://github.com/meta-pytorch/KernelAgent",
       "fullName": "meta-pytorch/KernelAgent",
-      "stars": 665,
+      "stars": 666,
       "pushedAt": "2026-09-08T13:25:17Z",
       "archived": false,
       "license": "Apache-2.0",
@@ -341,7 +341,7 @@
       "description": "Autonomous GPU Kernel Generation & Optimization via Deep Agents",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:23.453Z"
+      "fetchedAt": "2027-01-02T08:38:03.107Z"
     },
     "ako4x": {
       "id": "ako4x",
@@ -359,7 +359,7 @@
       "description": "Agentic Kernel Optimization — advanced & eXtensible: a closed-loop, campaign-based multi-agent system for optimizing GPU kernels (benchmark-swappable; default flashinfer-bench).",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:23.756Z"
+      "fetchedAt": "2027-01-02T08:38:03.424Z"
     },
     "openrsi-ai-infra-bench": {
       "id": "openrsi-ai-infra-bench",
@@ -377,7 +377,7 @@
       "description": "OpenRSI-AI-Infra-Bench benchmarks recursive self-improvement (RSI) in real AI serving systems.",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:24.060Z"
+      "fetchedAt": "2027-01-02T08:38:03.795Z"
     },
     "inferencebench": {
       "id": "inferencebench",
@@ -395,7 +395,7 @@
       "description": "Benchmarking Open-Ended Inference Optimization by AI Agents",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:24.328Z"
+      "fetchedAt": "2027-01-02T08:38:04.069Z"
     },
     "agentkernelarena": {
       "id": "agentkernelarena",
@@ -413,7 +413,7 @@
       "description": "AgentKernelArena is a platform for evaluating and training AI agents for GPU kernel optimization, combining realistic tasks, correctness validation, and performance-based rewards for reinforcement learning.",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:24.626Z"
+      "fetchedAt": "2027-01-02T08:38:04.379Z"
     },
     "flashinfer-bench": {
       "id": "flashinfer-bench",
@@ -431,7 +431,7 @@
       "description": "Building the Virtuous Cycle for AI-driven LLM Systems",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:24.900Z"
+      "fetchedAt": "2027-01-02T08:38:04.697Z"
     },
     "hls": {
       "id": "hls",
@@ -449,7 +449,7 @@
       "description": "Ultra-long-horizon agentic coding benchmark that build inference stacks from scratch",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:25.222Z"
+      "fetchedAt": "2027-01-02T08:38:04.985Z"
     },
     "sol-execbench": {
       "id": "sol-execbench",
@@ -467,7 +467,7 @@
       "description": "A benchmark of real-world DL kernel problems ",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:25.473Z"
+      "fetchedAt": "2027-01-02T08:38:05.300Z"
     }
   },
   "upstreamPrs": {
@@ -482,7 +482,7 @@
       "htmlUrl": "https://github.com/sgl-project/sglang/pull/41071",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:25.676Z"
+      "fetchedAt": "2027-01-02T08:38:05.528Z"
     },
     "https://github.com/vllm-project/vllm/pull/58539": {
       "url": "https://github.com/vllm-project/vllm/pull/58539",
@@ -495,7 +495,7 @@
       "htmlUrl": "https://github.com/vllm-project/vllm/pull/58539",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:25.929Z"
+      "fetchedAt": "2027-01-02T08:38:05.845Z"
     },
     "https://github.com/vllm-project/vllm-omni/pull/9827": {
       "url": "https://github.com/vllm-project/vllm-omni/pull/9827",
@@ -508,7 +508,7 @@
       "htmlUrl": "https://github.com/vllm-project/vllm-omni/pull/9827",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:26.117Z"
+      "fetchedAt": "2027-01-02T08:38:06.026Z"
     },
     "https://github.com/vllm-project/vllm-omni/pull/8729": {
       "url": "https://github.com/vllm-project/vllm-omni/pull/8729",
@@ -521,7 +521,7 @@
       "htmlUrl": "https://github.com/vllm-project/vllm-omni/pull/8729",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:26.319Z"
+      "fetchedAt": "2027-01-02T08:38:06.329Z"
     },
     "https://github.com/infinigence/ApxInf/pull/283": {
       "url": "https://github.com/infinigence/ApxInf/pull/283",
@@ -534,7 +534,7 @@
       "htmlUrl": "https://github.com/infinigence/ApxInf/pull/283",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:26.591Z"
+      "fetchedAt": "2027-01-02T08:38:06.591Z"
     },
     "https://github.com/infinigence/ApxInf/pull/284": {
       "url": "https://github.com/infinigence/ApxInf/pull/284",
@@ -547,7 +547,7 @@
       "htmlUrl": "https://github.com/infinigence/ApxInf/pull/284",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:26.797Z"
+      "fetchedAt": "2027-01-02T08:38:06.831Z"
     },
     "https://github.com/sgl-project/sglang-omni/pull/3136": {
       "url": "https://github.com/sgl-project/sglang-omni/pull/3136",
@@ -560,7 +560,7 @@
       "htmlUrl": "https://github.com/sgl-project/sglang-omni/pull/3136",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:27.024Z"
+      "fetchedAt": "2027-01-02T08:38:07.043Z"
     },
     "https://github.com/sgl-project/sglang-omni/pull/3071": {
       "url": "https://github.com/sgl-project/sglang-omni/pull/3071",
@@ -573,7 +573,7 @@
       "htmlUrl": "https://github.com/sgl-project/sglang-omni/pull/3071",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:27.190Z"
+      "fetchedAt": "2027-01-02T08:38:07.232Z"
     },
     "https://github.com/sgl-project/sglang-omni/pull/2901": {
       "url": "https://github.com/sgl-project/sglang-omni/pull/2901",
@@ -586,7 +586,7 @@
       "htmlUrl": "https://github.com/sgl-project/sglang-omni/pull/2901",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:27.415Z"
+      "fetchedAt": "2027-01-02T08:38:07.453Z"
     },
     "https://github.com/sgl-project/sglang-omni/pull/2881": {
       "url": "https://github.com/sgl-project/sglang-omni/pull/2881",
@@ -599,7 +599,7 @@
       "htmlUrl": "https://github.com/sgl-project/sglang-omni/pull/2881",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:27.659Z"
+      "fetchedAt": "2027-01-02T08:38:07.648Z"
     },
     "https://github.com/sgl-project/sglang-omni/pull/2859": {
       "url": "https://github.com/sgl-project/sglang-omni/pull/2859",
@@ -612,7 +612,7 @@
       "htmlUrl": "https://github.com/sgl-project/sglang-omni/pull/2859",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:27.862Z"
+      "fetchedAt": "2027-01-02T08:38:07.819Z"
     },
     "https://github.com/sgl-project/sglang-omni/pull/2779": {
       "url": "https://github.com/sgl-project/sglang-omni/pull/2779",
@@ -625,7 +625,7 @@
       "htmlUrl": "https://github.com/sgl-project/sglang-omni/pull/2779",
       "ok": true,
       "skipped": false,
-      "fetchedAt": "2027-01-01T08:58:28.050Z"
+      "fetchedAt": "2027-01-02T08:38:08.064Z"
     }
   },
   "skipped": [
